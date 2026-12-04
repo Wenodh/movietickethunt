@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
-import { Bell, CalendarDays, MapPin, Pause, Plus, Radio, Search, Send } from "lucide-react";
-import Link from "next/link";
+import { useState, type FormEvent } from "react";
+import { Bell, CalendarDays, MapPin, Plus, Radio, Search, Send } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { demoAlerts, demoCities } from "@/lib/demo-data";
+import type { UserAlert } from "@/types";
 
 export default function AlertsPage() {
   const [movie, setMovie] = useState("");
@@ -12,12 +12,22 @@ export default function AlertsPage() {
   const [theatre, setTheatre] = useState("");
   const [date, setDate] = useState("Opening day");
   const [time, setTime] = useState("Evening");
-  const [created, setCreated] = useState<string[]>([]);
+  const [created, setCreated] = useState<UserAlert[]>([]);
 
-  function createDemoAlert(event: React.FormEvent<HTMLFormElement>) {
+  function createDemoAlert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!movie.trim()) return;
-    setCreated((items) => [movie.trim(), ...items]);
+    const title = movie.trim();
+    if (!title) return;
+
+    setCreated((items) => [{
+      id: `demo-${Date.now()}`,
+      movieTitle: title,
+      city,
+      theatre: theatre.trim() || "Any theatre",
+      dateLabel: date,
+      timeLabel: time,
+      status: "monitoring",
+    }, ...items]);
     setMovie("");
   }
 
@@ -46,7 +56,7 @@ export default function AlertsPage() {
           <section className="panel p-5">
             <div className="mb-4 flex items-center justify-between"><div><h2 className="font-semibold">Your alert list</h2><p className="muted mt-1 text-[11px]">Sample data for layout preview</p></div><Bell size={17} className="text-lime-300"/></div>
             <div className="space-y-3">
-              {[...created.map((title, index) => ({ id: `new-${index}`, movieTitle: title, city, theatre: theatre || "Any theatre", dateLabel: date, timeLabel: time, status: "monitoring" as const })), ...demoAlerts].map((alert) => (
+              {[...created, ...demoAlerts].map((alert) => (
                 <article key={alert.id} className="rounded-xl border border-white/[.08] bg-white/[.025] p-4">
                   <div className="flex items-start justify-between gap-2"><div className="min-w-0"><h3 className="truncate text-sm font-semibold">{alert.movieTitle}</h3><p className="muted mt-1 text-[11px]">{alert.city} · {alert.theatre}</p></div><span className={`rounded-full px-2 py-1 text-[9px] ${alert.status === "monitoring" ? "bg-lime-300/10 text-lime-200" : "bg-white/10 text-slate-300"}`}>{alert.status === "monitoring" ? "Demo" : "Paused"}</span></div>
                   <div className="muted mt-3 flex flex-wrap gap-3 text-[10px]"><span className="flex items-center gap-1"><CalendarDays size={12}/>{alert.dateLabel}</span><span className="flex items-center gap-1"><Radio size={12}/>{alert.timeLabel}</span></div>
