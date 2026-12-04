@@ -9,6 +9,10 @@ export type Movie = {
   genres: string[];
   posterClass: string;
   status: "upcoming" | "released";
+  description?: string;
+  sourceName?: string;
+  sourceUrl?: string;
+  countryVerified?: boolean;
 };
 
 export type AlertDateMode = "premiere" | "opening_day" | "weekend" | "any" | "custom";
