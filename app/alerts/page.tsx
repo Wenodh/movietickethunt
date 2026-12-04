@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
 import { Bell, CalendarDays, MapPin, Pause, Play, Plus, Search, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { demoCities } from "@/lib/demo-data";
 import type { AlertDateMode, AlertTimePreference, UserAlert } from "@/types";
 
 const STORAGE_KEY = "movietickhunt.alerts.v1";
+const CHANGE_EVENT = "movietickhunt:alerts";
 const dateLabels: Record<AlertDateMode, string> = {
   premiere: "Premiere", opening_day: "Opening day", weekend: "Opening weekend",
   any: "Any date", custom: "Specific date",
@@ -15,9 +16,36 @@ const timeLabels: Record<AlertTimePreference, string> = {
   any: "Any time", morning: "Morning", afternoon: "Afternoon", evening: "Evening", night: "Night",
 };
 
+function getSnapshot() {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) ?? "[]";
+  } catch {
+    return "[]";
+  }
+}
+function getServerSnapshot() {
+  return "[]";
+}
+function subscribe(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(CHANGE_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(CHANGE_EVENT, callback);
+  };
+}
+function parseAlerts(value: string): UserAlert[] {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed as UserAlert[] : [];
+  } catch {
+    return [];
+  }
+}
+
 export default function AlertsPage() {
-  const [alerts, setAlerts] = useState<UserAlert[]>([]);
-  const [hydrated, setHydrated] = useState(false);
+  const alertsJson = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const alerts = useMemo(() => parseAlerts(alertsJson), [alertsJson]);
   const [movie, setMovie] = useState("");
   const [city, setCity] = useState("Hyderabad");
   const [theatre, setTheatre] = useState("");
@@ -25,31 +53,17 @@ export default function AlertsPage() {
   const [customDate, setCustomDate] = useState("");
   const [timePreference, setTimePreference] = useState<AlertTimePreference>("any");
   const [error, setError] = useState("");
+  const activeCount = alerts.filter((item) => item.status === "saved").length;
 
-  useEffect(() => {
+  function persistAlerts(next: UserAlert[]) {
     try {
-      const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed: unknown = JSON.parse(stored);
-        if (Array.isArray(parsed)) setAlerts(parsed as UserAlert[]);
-      }
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      window.dispatchEvent(new Event(CHANGE_EVENT));
+      setError("");
     } catch {
-      setError("Saved alerts could not be read from this browser.");
-    } finally {
-      setHydrated(true);
+      setError("Browser storage is unavailable. Your changes could not be saved.");
     }
-  }, []);
-
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(alerts));
-    } catch {
-      setError("Browser storage is unavailable. Your latest changes may not persist.");
-    }
-  }, [alerts, hydrated]);
-
-  const activeCount = useMemo(() => alerts.filter((item) => item.status === "saved").length, [alerts]);
+  }
 
   function createAlert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,31 +74,24 @@ export default function AlertsPage() {
       return;
     }
     const alert: UserAlert = {
-      id: crypto.randomUUID(),
-      movieTitle: title,
-      city,
-      theatre: theatre.trim() || "Any theatre",
-      dateMode,
+      id: crypto.randomUUID(), movieTitle: title, city,
+      theatre: theatre.trim() || "Any theatre", dateMode,
       ...(dateMode === "custom" ? { customDate } : {}),
-      timePreference,
-      status: "saved",
-      createdAt: new Date().toISOString(),
+      timePreference, status: "saved", createdAt: new Date().toISOString(),
     };
-    setAlerts((current) => [alert, ...current]);
+    persistAlerts([alert, ...alerts]);
     setMovie("");
     setTheatre("");
     setCustomDate("");
-    setError("");
   }
 
   function toggleAlert(id: string) {
-    setAlerts((current) => current.map((item) => item.id === id
+    persistAlerts(alerts.map((item) => item.id === id
       ? { ...item, status: item.status === "saved" ? "paused" : "saved" }
       : item));
   }
-
   function deleteAlert(id: string) {
-    setAlerts((current) => current.filter((item) => item.id !== id));
+    persistAlerts(alerts.filter((item) => item.id !== id));
   }
 
   return (
@@ -100,7 +107,6 @@ export default function AlertsPage() {
             {activeCount} saved · {alerts.length - activeCount} paused
           </span>
         </div>
-
         <div className="mt-7 grid gap-5 lg:grid-cols-[.9fr_1.1fr]">
           <form onSubmit={createAlert} className="panel h-fit p-5">
             <div className="mb-5 flex items-center gap-2">
@@ -151,13 +157,12 @@ export default function AlertsPage() {
             {error && <p role="alert" className="mt-3 text-xs text-amber-200">{error}</p>}
             <p className="muted mt-3 text-center text-[10px]">Saved locally only. Live ticket monitoring and notifications are not connected yet.</p>
           </form>
-
           <section className="panel p-5">
             <div className="mb-4 flex items-center justify-between">
-              <div><h2 className="font-semibold">Your watchlist</h2><p className="muted mt-1 text-[11px]">{hydrated ? "Stored on this device" : "Loading saved alerts…"}</p></div>
+              <div><h2 className="font-semibold">Your watchlist</h2><p className="muted mt-1 text-[11px]">Stored on this device</p></div>
               <Bell size={17} className="text-lime-300"/>
             </div>
-            {!hydrated ? <p className="muted py-10 text-center text-sm">Loading…</p> : alerts.length === 0 ? (
+            {alerts.length === 0 ? (
               <div className="rounded-xl border border-dashed border-white/10 px-4 py-12 text-center">
                 <CalendarDays className="mx-auto mb-3 text-slate-500" size={24}/>
                 <p className="text-sm font-medium">No saved alerts yet</p>
