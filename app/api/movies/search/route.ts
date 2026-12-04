@@ -89,7 +89,7 @@ export async function GET(request: NextRequest) {
         certification: "Not listed",
         genres: [],
         posterClass: posterClasses[index % posterClasses.length],
-        status: date && date >= today ? "upcoming" as const : "released" as const,
+        status: !date ? "unknown" as const : date >= today ? "upcoming" as const : "released" as const,
         description: item.description ?? "No description available from Wikidata.",
         sourceName: "Wikidata",
         sourceUrl: item.concepturi,
