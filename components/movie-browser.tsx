@@ -88,12 +88,12 @@ export function MovieBrowser({ movies: initialMovies }: { movies: Movie[] }) {
         <div className="panel px-5 py-12 text-center">
           <Film className="mx-auto mb-3 text-slate-500" size={25}/>
           <p className="font-medium">{loading ? "Searching movie metadata…" : searched ? "No verified film matches found" : "Search for a movie to get started"}</p>
-          <p className="muted mx-auto mt-2 max-w-md text-xs leading-5">Search uses Wikidata's public knowledge graph. Coverage and release dates vary; missing details are left blank rather than guessed.</p>
+          <p className="muted mx-auto mt-2 max-w-md text-xs leading-5">Search uses Wikidata&apos;s public knowledge graph. Coverage and release dates vary; missing details are left blank rather than guessed.</p>
           <Link href={query ? "/alerts?movie=" + encodeURIComponent(query) : "/alerts"} className="primary-button mt-4"><BellPlus size={14}/> Create a watch alert</Link>
         </div>
       )}
       <p className="muted mt-4 text-[11px]">Wikidata is supplementary metadata only. A movie appearing here does not mean tickets are on sale or that its India release date is confirmed.</p>
-      <p className="muted mt-1 flex items-center gap-1 text-[10px]"><ExternalLink size={11}/> Data source: Wikidata (CC0); open each movie's source link on its card.</p>
+      <p className="muted mt-1 flex items-center gap-1 text-[10px]"><ExternalLink size={11}/> Data source: Wikidata (CC0); open each movie&apos;s source link on its card.</p>
     </>
   );
 }
