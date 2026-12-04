@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     template: "%s | MovieTickHunt",
   },
   description:
-    "Track movie ticket booking openings across Indian cities and get notified when your preferred shows become available.",
+    "Search movie metadata and save watch preferences for Indian cities. Verified ticket-booking alerts will activate after an authorized provider is connected.",
   applicationName: "MovieTickHunt",
 };
 
