@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Bell, Clapperboard, Compass, Film, LayoutDashboard, Settings2, Ticket,
+  Bell, Clapperboard, Compass, LayoutDashboard, Settings2, Ticket,
 } from "lucide-react";
 
 const navigation = [
