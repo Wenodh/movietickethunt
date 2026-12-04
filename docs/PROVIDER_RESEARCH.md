@@ -2,19 +2,23 @@
 
 Last reviewed: 2026-12-04
 
-## Current findings
+## Sources enabled in the application
 
-| Source | What is publicly documented | Product integration decision |
+| Source | Purpose | Limits |
 | --- | --- | --- |
-| District MCP | District describes its MCP endpoint as a personal-use connection for supported AI apps. | Do not embed it in MovieTickHunt or automate it as a general web-app backend. Ask District for partner/API access. |
-| BookMyShow | No supported public developer API for movie availability was verified during this review. | Do not call undocumented endpoints or copy credentials found in public repositories. Request written partner access. |
-| Wikidata | Public structured knowledge graph with SPARQL access and no project API key. | Potential supplementary metadata source only; not authoritative for current Indian releases or ticket booking. |
-| TMDB | Developer API requires a project-owned API key and is subject to its own terms/attribution rules. | Optional after owner obtains a key and reviews permitted usage. Do not use keys from other repositories. |
-| Community GitHub monitors | Some repositories document reverse-engineered booking endpoints and user-specific URL parameters. | Research only. Public code does not grant API permission or transfer its author's access rights. |
+| Wikidata public API | Search film entities and retrieve descriptions, country-of-origin claims and publication dates. | Metadata coverage is incomplete; dates may not represent India theatrical release dates. Never use it as booking availability. |
+
+## Booking provider status
+
+| Provider | Public information | Decision |
+| --- | --- | --- |
+| District | District's MCP page describes personal-use access and invites product developers to contact them about partnerships. | No automated MovieTickHunt integration until written product access is granted. Contact developers@district.in. |
+| BookMyShow | No supported public developer API for booking-opening monitoring has been verified. | Request partner access; do not call undocumented endpoints. |
+| TMDB | Developer API key can be free for non-commercial projects with attribution; commercial projects require a separate license. | Not enabled by default. The owner must create their own key and confirm the project's non-commercial eligibility before any integration. |
 
 ## Provider acceptance checklist
 
-A provider may be enabled only when all are true:
+A booking provider may be enabled only when all are true:
 
 1. The provider publishes API documentation or gives written permission.
 2. The intended use (public consumer alerts, automated polling, storage and redistribution) is permitted.
@@ -25,7 +29,7 @@ A provider may be enabled only when all are true:
 
 ## Recommended integration sequence
 
-1. Contact District and BookMyShow for partner/developer access.
-2. If authorized access is not available, keep provider booking links as user-opened destinations and do not claim automated availability.
-3. Add supplementary movie metadata only from sources whose licenses and terms permit the intended use.
+1. Request District and BookMyShow partner access for a read-only movie showtime and booking-status API.
+2. If authorized access is unavailable, provide official booking-site links for users to check manually; do not claim automated availability.
+3. Use Wikidata only as supplementary metadata.
 4. Add an adapter and contract tests for each approved provider.
