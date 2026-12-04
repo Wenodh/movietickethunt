@@ -2,9 +2,13 @@
 
 India-focused movie booking availability alerts.
 
-## Project status
+## Current status
 
-Initial Next.js + TypeScript foundation. The current movie catalogue and alert interactions are demo-only until authorized data providers and backend credentials are configured.
+- Next.js + TypeScript application foundation.
+- Movie alert preferences can be created, paused, resumed and deleted.
+- Alert preferences persist in the current browser using localStorage.
+- The catalogue intentionally shows no fabricated titles.
+- Live booking availability, cross-device sync and notifications are not active until authorized provider access and user-owned credentials are configured.
 
 ## Permanent free-only policy
 
@@ -16,23 +20,24 @@ This project must use only free and open-source tools, services, APIs, libraries
 - Verify current free-tier eligibility, usage limits, commercial-use permissions, and terms before integrating any external service.
 - If a required capability is not available through a legitimate free option, keep it optional, self-host it, or omit it.
 - Never silently introduce a dependency that can incur usage charges.
+- Never copy API keys, tokens, cookies, passwords or other credentials from third-party GitHub repositories. Use only credentials issued for this project or documented public test credentials with explicit permission.
 - Keep secrets server-side; never expose provider tokens in client bundles.
 - Review dependency licenses and infrastructure changes before deployment.
 
 This policy is permanent and applies to all future features and contributors.
 
-## Planned stack
+## Stack
 
 - Next.js App Router + TypeScript
 - Tailwind CSS
-- Supabase PostgreSQL and Auth (free tier only, optional until configured)
-- Node.js monitoring worker (self-hosted / existing hardware)
-- Telegram Bot API for notifications
-- Authorized provider adapters for cinema availability
+- Browser localStorage for the no-account starter watchlist
+- Optional Supabase PostgreSQL/Auth only after the project owner configures a free-tier project
+- Optional Telegram Bot API only with a bot token created by the project owner
+- Provider adapters enabled only with documented authorization for the intended use
 
 ## Local development
 
-Requirements: Node.js 20.9+ and npm.
+Requirements: Node.js 22 and npm.
 
 ```bash
 npm install
@@ -43,12 +48,14 @@ Open http://localhost:3000.
 
 ## Environment variables
 
-Copy `.env.example` to `.env.local` when backend integration is implemented. Never commit real credentials.
+Copy `.env.example` to `.env.local` only when configuring an integration. Never commit real credentials.
 
-## Data and provider limitations
+## Provider and data limitations
 
-The initial UI uses clearly identified sample data. Live booking availability must only be sourced through authorized, free access or official permission. No unauthorized scraping, personal-account automation, or paid data services are permitted.
+The app must not claim that a booking is open unless a trusted, authorized source confirms it. Unofficial endpoints discovered in public repositories are research leads only, not proof of permission. No unauthorized scraping, proxy rotation, personal-account automation, or paid data services are permitted.
+
+See [provider research](docs/PROVIDER_RESEARCH.md) and [architecture](docs/ARCHITECTURE.md).
 
 ## Deployment
 
-Deploy only to a hosting option whose current terms permit the intended use and whose required usage remains free. Vercel Hobby is for personal, non-commercial use; do not assume it is suitable for a commercial public launch. Do not upgrade to a paid plan.
+Deploy only to a hosting option whose current terms permit the intended use and whose required usage remains free. Vercel Hobby is intended for personal, non-commercial use; do not assume it is suitable for a commercial public launch. Do not upgrade to a paid plan.

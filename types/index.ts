@@ -11,12 +11,17 @@ export type Movie = {
   status: "upcoming" | "released";
 };
 
+export type AlertDateMode = "premiere" | "opening_day" | "weekend" | "any" | "custom";
+export type AlertTimePreference = "any" | "morning" | "afternoon" | "evening" | "night";
+
 export type UserAlert = {
   id: string;
   movieTitle: string;
   city: string;
   theatre: string;
-  dateLabel: string;
-  timeLabel: string;
-  status: "monitoring" | "booking-open" | "paused";
+  dateMode: AlertDateMode;
+  customDate?: string;
+  timePreference: AlertTimePreference;
+  status: "saved" | "paused";
+  createdAt: string;
 };

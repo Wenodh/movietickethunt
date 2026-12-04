@@ -1,29 +1,47 @@
 # MovieTickHunt architecture
 
-## Application
+## Current application
 
-- Next.js App Router + TypeScript provides the web application and server-side route handlers.
-- Supabase PostgreSQL is the planned persistence layer; Supabase Auth is optional until configured.
-- A separate Node.js worker will poll only authorized provider integrations and process due monitoring targets.
-- Telegram Bot API is the first notification channel.
-- The UI currently uses sample data. Demo alerts are held in component memory and are not persisted.
+- Next.js App Router + TypeScript.
+- Browser localStorage stores watch-alert preferences on the device that created them.
+- No authentication, cross-device sync, movie catalogue feed, booking checks or notification delivery is active yet.
+- The UI must clearly distinguish saved preferences from monitored alerts and confirmed booking availability.
 
 ## Provider adapter contract
 
-Each booking provider must implement the same normalized interface. Provider code must not be coupled to UI components or database table details.
+Each approved booking provider implements `BookingProvider` in `lib/providers/types.ts`. Provider code must not be coupled to UI components or database table details.
 
-A provider is not enabled until its access method is documented as authorized, free to use for the intended purpose, and within its terms. No scraping, proxy rotation, account automation, paid data feeds, or paid fallbacks.
+A provider is not enabled until all of the following are documented:
+- Published API documentation or written permission from the provider.
+- Permission for automated polling, consumer alerts, and any required data storage/redistribution.
+- Free access for the intended usage, without metered billing or paid fallbacks.
+- Project-owned credentials stored only on the server, if authentication is required.
+- Rate limits, caching, attribution and retention requirements.
 
-## Shared monitoring
+Do not use reverse-engineered private endpoints, copy credentials from public repositories, rotate proxies, or automate personal accounts. District MCP is documented as personal-use and is not a general-purpose MovieTickHunt API integration.
 
-Monitoring targets are deduplicated by provider, movie, theatre, and date. Multiple user alerts can subscribe to one target. Availability changes create idempotent events; notification delivery records prevent duplicate sends.
+## Data and status semantics
+
+- `saved`: user preference exists locally; it is not being checked.
+- `paused`: user preference is retained but inactive.
+- `available`: may be returned only by an approved provider after a successful live check.
+- `unknown` or stale provider results must never be presented as booking-open.
+
+## Future persistence and monitoring
+
+Supabase PostgreSQL/Auth remain optional. Add them only after the owner configures a free-tier project and verifies current quotas and pause behavior. Never expose a service-role key to the browser.
+
+A separate worker may poll due monitoring targets only after an authorized provider adapter exists. If no free always-on worker host is available, use existing hardware or a public-repository GitHub Actions runner only where the current terms permit it. Do not rely on a paid cron/queue/worker product.
+
+## Notifications
+
+Telegram can be added only with a bot token created by the project owner. Web Push requires project-owned VAPID keys and server-side subscription storage. Browser Notifications while a tab is open are not equivalent to reliable background booking alerts.
 
 ## Free-only controls
 
-- No paid service dependencies.
-- No paid fallback providers.
-- No automatic plan upgrades.
+- No paid service dependencies or paid fallback providers.
+- No automatic plan upgrades or billing configuration.
 - No secrets in client-side code.
 - No service-role key in browser bundles.
-- Review provider terms and free-tier limits before enabling integrations.
-- If no suitable free always-on worker host exists, run the worker on existing hardware and clearly document its uptime limitation.
+- Verify free-tier limits and terms before enabling any integration.
+- If a capability has no authorized free option, leave it disabled.
