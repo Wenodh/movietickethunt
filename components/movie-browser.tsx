@@ -17,13 +17,7 @@ export function MovieBrowser({ movies: initialMovies }: { movies: Movie[] }) {
 
   useEffect(() => {
     const normalized = query.trim();
-    if (normalized.length < 2) {
-      setMovies(initialMovies);
-      setError("");
-      setSearched(false);
-      setLoading(false);
-      return;
-    }
+    if (normalized.length < 2) return;
 
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
@@ -51,14 +45,24 @@ export function MovieBrowser({ movies: initialMovies }: { movies: Movie[] }) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, initialMovies]);
+  }, [query]);
+
+  function updateQuery(value: string) {
+    setQuery(value);
+    if (value.trim().length < 2) {
+      setMovies(initialMovies);
+      setError("");
+      setSearched(false);
+      setLoading(false);
+    }
+  }
 
   return (
     <>
       <div className="panel mt-7 flex flex-wrap items-center gap-3 p-3">
         <label className="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2.5">
           <Search size={16} className="muted"/>
-          <input aria-label="Search movies" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search movie titles (e.g. Indian films)" className="w-full bg-transparent text-sm outline-none placeholder:text-slate-500"/>
+          <input aria-label="Search movies" value={query} onChange={(event) => updateQuery(event.target.value)} placeholder="Search movie titles (e.g. Indian films)" className="w-full bg-transparent text-sm outline-none placeholder:text-slate-500"/>
         </label>
         {loading && <span className="muted px-2 text-xs">Searching…</span>}
       </div>
