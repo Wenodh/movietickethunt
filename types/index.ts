@@ -8,7 +8,7 @@ export type Movie = {
   certification: string;
   genres: string[];
   posterClass: string;
-  status: "upcoming" | "released";
+  status: "upcoming" | "released" | "unknown";
   description?: string;
   sourceName?: string;
   sourceUrl?: string;
