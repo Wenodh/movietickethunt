@@ -1,25 +1,41 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Bell, BellRing, CheckCircle2, KeyRound, ShieldCheck, Smartphone } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 
-export default function SettingsPage() {
-  const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
-  const [message, setMessage] = useState("");
+const PERMISSION_EVENT = "movietickethunt:notification-permission";
 
-  useEffect(() => {
-    setPermission("Notification" in window ? Notification.permission : "unsupported");
-  }, []);
+function getPermissionSnapshot(): NotificationPermission | "unsupported" {
+  return "Notification" in window ? Notification.permission : "unsupported";
+}
+function getServerPermissionSnapshot(): NotificationPermission | "unsupported" {
+  return "default";
+}
+function subscribePermission(callback: () => void) {
+  window.addEventListener("focus", callback);
+  window.addEventListener(PERMISSION_EVENT, callback);
+  return () => {
+    window.removeEventListener("focus", callback);
+    window.removeEventListener(PERMISSION_EVENT, callback);
+  };
+}
+
+export default function SettingsPage() {
+  const permission = useSyncExternalStore(
+    subscribePermission,
+    getPermissionSnapshot,
+    getServerPermissionSnapshot
+  );
+  const [message, setMessage] = useState("");
 
   async function enableNotifications() {
     if (!("Notification" in window)) {
-      setPermission("unsupported");
       setMessage("This browser does not support notifications.");
       return;
     }
     const result = await Notification.requestPermission();
-    setPermission(result);
+    window.dispatchEvent(new Event(PERMISSION_EVENT));
     if (result === "granted") {
       new Notification("MovieTickHunt notifications enabled", {
         body: "Browser notifications are permitted. Remote booking alerts need an approved monitor and push backend.",
