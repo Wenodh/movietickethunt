@@ -16,7 +16,7 @@ export function MovieCard({ movie }: { movie: Movie }) {
         <div className="absolute left-3 top-3 flex items-center gap-1 rounded-full border border-white/15 bg-black/25 px-2 py-1 text-[9px] font-medium text-white/80 backdrop-blur">
           <Film size={10} /> {movie.industry}
         </div>
-        <div className="mb-2 text-[10px] font-semibold uppercase tracking-[.2em] text-white/60">{movie.status === "upcoming" ? "Upcoming (metadata)" : "Released / date unknown"}</div>
+        <div className="mb-2 text-[10px] font-semibold uppercase tracking-[.2em] text-white/60">{movie.status === "upcoming" ? "Upcoming (metadata)" : movie.status === "released" ? "Released (metadata)" : "Release date unknown"}</div>
         <h3 className="max-w-[190px] text-xl font-bold leading-tight text-white">{movie.title}</h3>
       </div>
       <div className="px-1 pb-1 pt-3">
