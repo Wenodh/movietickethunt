@@ -101,6 +101,19 @@ Prioritize tests for:
 
 There is currently no test script in `package.json`; add a test runner only when the tests are introduced and keep the dependency free/open-source.
 
+## Manual BookMyShow compatibility probe
+
+For local research only, the repository includes a one-request diagnostic for endpoint conventions documented in an old community reverse-engineering repository:
+
+```bash
+npm run bookmyshow:check -- regions
+npm run bookmyshow:check -- cinemas --region-code=REGION_CODE --region-name=REGION_NAME
+npm run bookmyshow:check -- open-movies --region-code=REGION_CODE --region-name=REGION_NAME
+npm run bookmyshow:check -- showtimes --region-code=REGION_CODE --region-name=REGION_NAME --venue-code=VENUE_CODE --event-code=EVENT_CODE --date=YYYY-MM-DD
+```
+
+The script is deliberately outside the Next.js runtime. It uses a fixed host, one request, an eight-second timeout, no retry loop and no persistence. It is not a supported provider adapter. Do not call it from a route, scheduled job or alert worker. A successful response is not authorization; production integration remains blocked pending written BookMyShow approval for the exact data and use case. See [Provider research](PROVIDER_RESEARCH.md).
+
 ## Pull request checklist
 
 - [ ] Scope is small and focused.
