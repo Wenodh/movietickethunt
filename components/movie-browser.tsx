@@ -39,12 +39,12 @@ export function MovieBrowser() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
-  const [searched, setSearched] = useState(false);
   const requestSequence = useRef(0);
   const activeListKey = useRef("");
 
   const normalizedQuery = query.trim().replace(/\s+/g, " ");
   const isSearch = normalizedQuery.length >= 2;
+  const searched = isSearch;
   const listKey = isSearch
     ? `search:${normalizedQuery.toLowerCase()}`
     : `section:${section}`;
@@ -61,11 +61,9 @@ export function MovieBrowser() {
     const ttl = isSearch ? SEARCH_CACHE_MS : CATALOGUE_CACHE_MS;
     const delay = isSearch ? SEARCH_DEBOUNCE_MS : 0;
 
-    setLoading(true);
-    setError("");
-    setSearched(isSearch);
-
     const timer = window.setTimeout(async () => {
+      setLoading(true);
+      setError("");
       try {
         const data: MovieApiResponse = await fetchMovieApi(url, ttl);
         if (cancelled || sequence !== requestSequence.current) return;
