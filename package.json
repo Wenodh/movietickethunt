@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "cinemas:import": "node scripts/import-osm-cinemas.mjs"
+    "cinemas:import": "node scripts/import-osm-cinemas.mjs",
+    "bookmyshow:check": "node scripts/check-bookmyshow-legacy.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
