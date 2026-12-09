@@ -21,6 +21,8 @@ These concepts must remain separate. A saved preference is not an active monitor
 | Catalogue/search response caching | Implemented | Browser + Next.js + CDN |
 | Saved alert preferences | Implemented locally | Browser localStorage |
 | Local notification test | Implemented | Browser Notification API |
+| Theatre POI import | Developer-run, reviewable seed only | OpenStreetMap / Overpass |
+| Legacy BookMyShow compatibility probe | Developer-run, one-shot diagnostic only | Historical community endpoint notes |
 | Accounts and cross-device sync | Not implemented | — |
 | Cinema-level showtimes and booking status | Not implemented | — |
 | Scheduled provider polling | Not implemented | — |
@@ -38,6 +40,8 @@ flowchart TD
   API --> UI
   UI --> Local[Browser response cache]
   UI --> Prefs[localStorage alert preferences]
+  Dev[Developer CLI] -. one-shot probe .-> BMS[Historical BookMyShow endpoint]
+  Dev -. reviewable import .-> OSM[OpenStreetMap Overpass]
 ```
 
 - `components/movie-browser.tsx` owns interactive search, section selection, language filtering and pagination.
@@ -45,6 +49,7 @@ flowchart TD
 - `app/api/movies/search/route.ts` serves title search.
 - `lib/movies/tmdb.ts` is the server-only TMDB adapter and normalizes provider records into the app's `Movie` type.
 - `lib/movies/client-cache.ts` caches successful browser API responses and coalesces identical concurrent requests.
+- `scripts/check-bookmyshow-legacy.mjs` is a manual CLI diagnostic only. It is not imported by application code, exposed as an API route, scheduled, or connected to alert delivery.
 - UI components must not call TMDB directly or receive its secret token.
 
 ## 3. API contract
@@ -129,7 +134,7 @@ Before enabling an adapter, record:
 - Rate limits, cache policy, attribution and data-retention rules.
 - Provider outage, stale-data and retry behavior.
 
-Never use undocumented private endpoints, reverse-engineered app APIs, copied tokens, proxy rotation or personal-account automation.
+Do not build production automation around undocumented private endpoints, reverse-engineered app APIs, copied tokens, proxy rotation or personal-account automation. The legacy BookMyShow script is an exception only as a local, one-shot compatibility diagnostic; it must never be used by application runtime, scheduled polling or alert delivery. See [Provider research](PROVIDER_RESEARCH.md).
 
 ## 8. Persistence and notifications
 
