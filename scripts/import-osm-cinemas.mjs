@@ -104,7 +104,6 @@ const values = cinemas.map((cinema) => `(
   ${sql(cinema.name)},
   ${sql(cinema.chain)},
   ${sql(cinema.address)},
-  'OpenStreetMap',
   ${sql(cinema.sourceId)},
   ${sql(cinema.sourceUrl)},
   ${cinema.latitude ?? "null"},
