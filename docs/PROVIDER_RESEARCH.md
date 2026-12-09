@@ -38,9 +38,18 @@ Do not use TMDB status, release dates or popularity as booking-status signals.
 | Provider | Public information reviewed | Current decision |
 | --- | --- | --- |
 | District | Public developer/MCP information describes personal-use access and directs product developers to discuss partnerships. | No MovieTickHunt automation until written product access is granted. Contact the provider through its official developer channel. |
-| BookMyShow | No supported public developer API for booking-opening monitoring has been verified for this project. | Request partner access; do not call undocumented endpoints. |
+| BookMyShow | No supported public developer API for third-party booking-opening monitoring has been verified. Official contact and partnership routes are public; partner tooling is restricted to registered partners. | Request written partner access; do not call undocumented endpoints. |
 
 This is a project research snapshot, not a claim that these providers will never offer public APIs. Re-check official documentation and terms before implementation.
+
+### BookMyShow access links
+
+- [Official BookMyShow contact form](https://in.bookmyshow.com/contactus)
+- [Official support: partnership / listing enquiry](https://support.bookmyshow.com/support/solutions/articles/4000160451-want-to-list-an-event-on-bookmyshow-)
+- [BookMyShow Partner app](https://play.google.com/store/apps/details?id=com.bookmyshow.partner) — access is restricted to registered partners; it is not a public developer API.
+- [Unofficial community notes about observed internal endpoints](https://github.com/wrap-away/BMS-API-Documentation) — **not official documentation, not a supported API and not permission to integrate**. Do not use its internal endpoints in MovieTickHunt.
+
+Ask BookMyShow whether it offers a genuinely free, authorized read-only API for cinema locations, movie/showtime data and booking status, including written permission for automated polling, storage, display and consumer alerts.
 
 ## 4. Provider acceptance checklist
 
@@ -57,7 +66,13 @@ A provider may be enabled only when every item is satisfied:
 9. **Failure behavior:** provider errors or stale data become `unknown` / unavailable, never confirmed booking-open.
 10. **Tests:** adapter contract, validation, error and rate-limit tests exist.
 
-## 5. Recommended integration sequence
+## 5. Theatre directory sources
+
+- OpenStreetMap is the primary free source for cinema points of interest. See [Theatre data](THEATRE_DATA.md) for the bounded import script, ODbL attribution and human-verification workflow.
+- The Central Bureau of Communication [Digital Cinema directory](https://cbcindia.gov.in/digital_cinema/) is a secondary manual cross-check. Do not assume it provides a documented API or unrestricted bulk-reuse rights.
+- Theatre location data is not showtime or booking-availability data.
+
+## 6. Recommended integration sequence
 
 1. Keep TMDB for discovery metadata, after licensing eligibility is confirmed.
 2. Ask District and BookMyShow for approved read-only showtime and booking-status access.
@@ -65,7 +80,7 @@ A provider may be enabled only when every item is satisfied:
 4. Implement each approved provider behind a server-side adapter with contract tests.
 5. Add scheduled polling only after a durable, authorized provider adapter and a genuinely free, reliable execution option are available.
 
-## 6. Official references
+## 7. Official references
 
 - [TMDB API authentication](https://developer.themoviedb.org/docs/authentication-application)
 - [TMDB region support](https://developer.themoviedb.org/docs/region-support)
