@@ -83,3 +83,8 @@ Do not add a paid rate-limiting product. If a legitimate free/self-hosted contro
 - No server-side push subscription store or notification sender exists.
 
 Reassess this list whenever the app adds accounts, persistence, provider polling, user-generated content or remote notifications.
+
+
+## Booking Tracker safeguards
+
+The provider registry is empty by default. Booking routes validate required query fields, return generic errors and use Cache-Control: no-store. Provider inventory and mapping tables have RLS enabled without client policies. Provider codes are untrusted external identifiers. QUICKBOOK feed presence is not cinema-level proof; require fresh showtime verification. Failed or stale checks must never become NOT_DETECTED. Deterministic unique event keys prevent duplicate booking events. No scheduled polling, push sender, SMS, Telegram or email delivery is enabled. The manual legacy probe remains a local one-shot diagnostic only.

@@ -63,6 +63,7 @@ Open http://localhost:3000.
 Useful validation commands:
 
 ```bash
+npm test
 npm run lint
 npm run typecheck
 npm run build

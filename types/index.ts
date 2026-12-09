@@ -26,6 +26,7 @@ export type UserAlert = {
   movieTitle: string;
   city: string;
   theatre: string;
+  scope?: "city_wide" | "cinema_specific";
   dateMode: AlertDateMode;
   customDate?: string;
   timePreference: AlertTimePreference;

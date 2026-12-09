@@ -163,3 +163,8 @@ Do not build production automation around undocumented private endpoints, revers
 - Add structured, redacted logs before operating scheduled jobs. Never log authorization headers or secret values.
 - Run lint, typecheck and production build before merging.
 - Keep provider licensing approval as a release gate.
+
+
+## 11. Booking Tracker
+
+Booking Tracker is a separate provider-backed domain. It has validated routes for regions, cinemas, open bookings, showtimes and optional seat information. The provider registry is empty by default; data routes return 503 until an approved adapter is registered. Provider region, venue, event and session codes are external mapping keys, never canonical IDs. A movie appearing in QUICKBOOK is only DETECTED; fresh showtime data is required for VERIFIED_OPEN. UNKNOWN and STALE never emit events. The first observation is a baseline; later transitions use deterministic unique event keys. City-wide alerts target monitored cinemas in a city; cinema-specific alerts use alert_theatres. No scheduler, polling worker or push sender is enabled. See [Booking Tracker](BOOKING_TRACKER.md).

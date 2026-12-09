@@ -14,6 +14,7 @@ function usage() {
   npm run bookmyshow:check -- cinemas --region-code=HYD --region-name=Hyderabad
   npm run bookmyshow:check -- open-movies --region-code=HYD --region-name=Hyderabad
   npm run bookmyshow:check -- showtimes --region-code=HYD --region-name=Hyderabad --venue-code=VENUE --event-code=EVENT --date=YYYY-MM-DD
+  npm run bookmyshow:check -- seat-info --region-code=HYD --region-name=Hyderabad --venue-code=VENUE --session-id=SESSION
 
 This checks one endpoint once. It does not poll, persist, or send alerts.`);
 }
@@ -115,13 +116,17 @@ async function main() {
     } else if (command === "open-movies") {
       params = { cmd: "QUICKBOOK", type: "MT" };
     } else if (command === "showtimes") {
+      const date = required(options, "date");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) throw new Error("Use a valid --date=YYYY-MM-DD.");
       params = {
         cmd: "GETSHOWTIMESBYEVENTANDVENUE",
         f: "json",
-        dc: required(options, "date"),
+        dc: date.replaceAll("-", ""),
         vc: required(options, "venue-code"),
         ec: required(options, "event-code"),
       };
+    } else if (command === "seat-info") {
+      params = { cmd: "GETSHOWINFO", vid: required(options, "venue-code"), ssid: required(options, "session-id") };
     } else {
       usage();
       throw new Error(`Unknown command: ${command}`);

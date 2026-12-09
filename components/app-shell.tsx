@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Bell, Clapperboard, Compass, LayoutDashboard, Settings2, Ticket,
+  Bell, Clapperboard, Compass, LayoutDashboard, RadioTower, Settings2, Ticket,
 } from "lucide-react";
 
 const navigation = [
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/movies", label: "Discover movies", icon: Compass },
   { href: "/alerts", label: "My alerts", icon: Bell },
+  { href: "/booking-tracker", label: "Booking Tracker", icon: RadioTower },
   { href: "/settings", label: "Settings", icon: Settings2 },
 ];
 

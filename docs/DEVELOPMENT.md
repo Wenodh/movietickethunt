@@ -127,3 +127,8 @@ The script is deliberately outside the Next.js runtime. It uses a fixed host, on
 - [ ] `npm run typecheck` passes.
 - [ ] `npm run build` passes.
 - [ ] Relevant docs and `.env.example` are updated.
+
+
+## Booking Tracker development
+
+The provider registry in lib/providers/index.ts is intentionally empty. All five data routes return 503 until an approved adapter is added. Do not implement historical undocumented endpoints in application runtime. Apply Supabase migrations in order, including 0002_theatre_directory_metadata.sql and 0003_booking_tracker.sql. Run npm test for state-machine, date, normalization and event-key tests.

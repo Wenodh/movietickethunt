@@ -49,6 +49,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
   const [movie, setMovie] = useState(initialMovie);
   const [city, setCity] = useState("Hyderabad");
   const [theatre, setTheatre] = useState("");
+  const [scope, setScope] = useState<"city_wide" | "cinema_specific">("city_wide");
   const [dateMode, setDateMode] = useState<AlertDateMode>("opening_day");
   const [customDate, setCustomDate] = useState("");
   const [timePreference, setTimePreference] = useState<AlertTimePreference>("any");
@@ -69,13 +70,17 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
     event.preventDefault();
     const title = movie.trim();
     if (!title) return;
+    if (scope === "cinema_specific" && !theatre.trim()) {
+      setError("Enter a cinema for a cinema-specific alert.");
+      return;
+    }
     if (dateMode === "custom" && !customDate) {
       setError("Choose a date for a specific-date alert.");
       return;
     }
     const alert: UserAlert = {
       id: crypto.randomUUID(), movieTitle: title, city,
-      theatre: theatre.trim() || "Any theatre", dateMode,
+      theatre: scope === "city_wide" ? "All cinemas" : theatre.trim(), scope, dateMode,
       ...(dateMode === "custom" ? { customDate } : {}),
       timePreference, status: "saved", createdAt: new Date().toISOString(),
     };
@@ -127,7 +132,14 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
               </select>
             </label>
             <label className="mb-4 block">
-              <span className="mb-2 block text-xs font-medium text-slate-300">Theatre (optional)</span>
+              <span className="mb-2 block text-xs font-medium text-slate-300">Alert coverage</span>
+              <select value={scope} onChange={(event) => setScope(event.target.value as "city_wide" | "cinema_specific")} className="w-full rounded-xl border border-white/10 bg-[#0b101b] px-3 py-3 text-sm outline-none">
+                <option value="city_wide">City-wide · all cinemas</option>
+                <option value="cinema_specific">Selected cinema only</option>
+              </select>
+            </label>
+            <label className="mb-4 block">
+              <span className="mb-2 block text-xs font-medium text-slate-300">{scope === "city_wide" ? "Cinema (optional)" : "Cinema name"}</span>
               <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3">
                 <MapPin size={15} className="muted"/>
                 <input maxLength={120} value={theatre} onChange={(event) => setTheatre(event.target.value)} placeholder="Any theatre" className="w-full bg-transparent py-3 text-sm outline-none"/>
@@ -175,7 +187,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="break-words text-sm font-semibold">{alert.movieTitle}</h3>
-                        <p className="muted mt-1 text-[11px]">{alert.city} · {alert.theatre}</p>
+                        <p className="muted mt-1 text-[11px]">{alert.city} · {alert.scope === "cinema_specific" ? alert.theatre : alert.scope === "city_wide" ? "All cinemas" : alert.theatre}</p>
                       </div>
                       <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] ${alert.status === "saved" ? "bg-lime-300/10 text-lime-200" : "bg-white/10 text-slate-300"}`}>{alert.status === "saved" ? "Saved" : "Paused"}</span>
                     </div>
