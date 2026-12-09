@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Movie catalogue is temporarily unavailable.";
-    const status = message.includes("not configured") ? 503 : message.includes("credentials") ? 502 : 502;
+    const status = message.includes("not configured") ? 503 : message.includes("rate limit") ? 429 : 502;
     return NextResponse.json({ movies: [], error: message, source: "TMDB" }, { status });
   }
 }

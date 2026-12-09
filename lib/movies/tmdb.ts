@@ -1,3 +1,4 @@
+import "server-only";
 import type { Movie, MovieSection } from "@/types";
 
 const TMDB_API = "https://api.themoviedb.org/3";
