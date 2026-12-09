@@ -21,7 +21,7 @@ MovieTickHunt is an India-focused movie discovery app with local watch-alert pre
 - Alert preferences are browser-local; they do not sync across devices.
 - Browser notifications are local/test functionality, not reliable background push delivery.
 - No booking-provider polling, Telegram delivery, account system or remote alert worker is active.
-- A reviewable OpenStreetMap theatre import script is available; it does not automatically populate production data.
+- A reviewable OpenStreetMap theatre import script and a one-shot legacy BookMyShow compatibility probe are developer tools only; neither populates or powers production.
 
 ## 🧭 Documentation
 
@@ -67,6 +67,18 @@ npm run lint
 npm run typecheck
 npm run build
 ```
+
+### Manual BookMyShow compatibility probe
+
+The old community document describes historical internal endpoint names. A local one-shot diagnostic is included for compatibility research only:
+
+```bash
+npm run bookmyshow:check -- regions
+npm run bookmyshow:check -- cinemas --region-code=REGION_CODE --region-name=REGION_NAME
+npm run bookmyshow:check -- open-movies --region-code=REGION_CODE --region-name=REGION_NAME
+```
+
+It makes one request, prints a small JSON shape sample, and does not poll, persist data, create alerts or expose a public route. A response does **not** mean the endpoint is supported or that automated use is authorized. Read [Provider research](docs/PROVIDER_RESEARCH.md) before using it. Do not enable production integration without written provider approval.
 
 ## 🔐 TMDB credentials and licensing
 
