@@ -151,7 +151,7 @@ on conflict (source_name, source_id) do update set
   longitude = excluded.longitude,
   verification_status = 'needs_review',
   last_verified_at = null;
-` : "-- No named cinema records were returned; no theatre rows inserted.\n"}
+` : "select id from city; -- No named cinema records were returned; no theatre rows inserted.\n"}
 commit;
 `;
 
