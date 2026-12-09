@@ -63,6 +63,7 @@ Open http://localhost:3000.
 Useful validation commands:
 
 ```bash
+npm test
 npm run lint
 npm run typecheck
 npm run build
@@ -112,3 +113,8 @@ This policy is a project constraint for all future features and contributors. It
 A booking alert may be described as confirmed only when an authorized provider returns a successful, sufficiently fresh booking-status result. Catalogue metadata, release dates, cached stale responses and user-saved preferences must never be presented as proof that booking is open.
 
 See [Provider research](docs/PROVIDER_RESEARCH.md) before adding any movie or ticket provider. For the free theatre-directory import, follow [Theatre data](docs/THEATRE_DATA.md).
+
+
+## 🎟️ Booking Tracker foundation
+
+The Booking Tracker UI is available at /booking-tracker. It includes typed server route contracts for regions, cinemas, open bookings, showtimes and optional seat information. The provider registry is intentionally empty, so live data routes return 503 until documented provider authorization is secured. Booking-state detection and database persistence foundations are implemented; scheduled polling and background notification delivery are not enabled. See [Booking Tracker documentation](docs/BOOKING_TRACKER.md).

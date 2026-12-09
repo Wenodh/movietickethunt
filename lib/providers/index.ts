@@ -1,13 +1,10 @@
 import type { BookingProvider } from "./types";
 
-// Intentionally empty until a provider grants documented permission and
-// free access for this product's automated monitoring use case.
-export const bookingProviders: BookingProvider[] = [];
-
+// Empty until written provider permission covers automation, storage and consumer alerts.
+const providers: BookingProvider[] = [];
+export function getActiveBookingProvider(): BookingProvider | null {
+  return providers.find((provider) => provider.access === "approved") ?? null;
+}
 export function getProviderStatus() {
-  return bookingProviders.map(({ id, displayName, access }) => ({
-    id,
-    displayName,
-    access,
-  }));
+  return providers.map(({ id, displayName, access }) => ({ id, displayName, access }));
 }

@@ -119,3 +119,8 @@ A provider may be enabled only when every item is satisfied:
 - [District developer information](https://developers.district.in/)
 
 Always re-check official terms, documentation and pricing at the time of integration. Do not treat old research or another developer's credentials as permission.
+
+
+## Historical BookMyShow endpoint mapping (research only)
+
+The old community notes list GETREGIONS, GETPREFERREDCINEMAS, QUICKBOOK&type=MT, GETSHOWTIMESBYEVENTANDVENUE and GETSHOWINFO. MovieTickHunt now has typed application contracts for these five operations, but no live adapter. QUICKBOOK indicates a title appeared in a successful feed; it does not reveal when booking opened or prove every cinema has tickets. A fresh showtime response is needed for cinema/date verification. Missing data after a failed or stale check is UNKNOWN/STALE, never NOT_DETECTED. The historical notes are reverse-engineered, not official documentation or permission. Written approval must cover polling, storage, display, attribution, retention, commercial use and consumer alerts.
