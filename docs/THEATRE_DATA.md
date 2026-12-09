@@ -1,0 +1,100 @@
+# 🏛️ Theatre directory and free data sources
+
+Last reviewed: 2026-12-10
+
+## Decision
+
+MovieTickHunt can build its initial theatre directory using OpenStreetMap (OSM) data without a paid API. The first supported import workflow is a **manual, bounded Overpass import that produces reviewable SQL**. It does not query Overpass on every visitor request and does not write directly to production.
+
+The directory is independent from booking availability. OSM can help identify cinema locations; it cannot tell MovieTickHunt whether tickets are on sale.
+
+## Free sources and their roles
+
+| Source | What it can provide | Product decision |
+| --- | --- | --- |
+| OpenStreetMap | Cinema POIs, names, coordinates and sometimes address/operator tags | Primary import source; ODbL obligations apply |
+| Central Bureau of Communication (CBC) Digital Cinema | Theatre/screen names, theatre codes and seating records shown in its public directory | Secondary manual cross-check; do not assume a bulk reuse licence or automated feed |
+| Official cinema-chain websites | Current brand names and location confirmation | Manual verification source; follow each site's terms |
+| BookMyShow / District | Potential cinema and showtime inventory | No automated use until official access and permission are granted |
+| TMDB | Movie metadata | Not a cinema directory or booking-status source |
+
+## OpenStreetMap import
+
+The importer uses Node.js built-in `fetch`; no extra npm package, API key or paid service is needed.
+
+Example for Hyderabad:
+
+```bash
+npm run cinemas:import -- --city Hyderabad --state Telangana --bbox 17.20,78.20,17.60,78.70
+```
+
+The bounding box format is `south,west,north,east`. Use a city-sized boundary (maximum 1.5 degrees per side). The command:
+
+1. Queries the public Overpass read-only API for `amenity=cinema` and `building=cinema`.
+2. Normalizes names, operator/brand, address, coordinates and OSM element IDs.
+3. Writes a reviewable SQL seed under `supabase/seeds/`.
+4. Marks every imported theatre `needs_review`; it does not claim the venue is active or verified.
+
+Review the generated SQL and records before applying them to the Supabase database. Re-run imports periodically and review changes; do not run one request per end user.
+
+### OSM licence and service limits
+
+- OSM data is licensed under the Open Database License (ODbL). Provide visible attribution: **© OpenStreetMap contributors**.
+- If you publicly use an adapted/combined OSM database, review the ODbL share-alike obligations for the database.
+- Public Overpass instances are community infrastructure with instance-specific fair-use limits. This importer makes a bounded, occasional request; do not schedule frequent bulk imports or use it as a live end-user API.
+- For larger or regular imports, use an appropriate regional extract or operate an OSM data service rather than burdening a public Overpass instance.
+- OSM coverage and correctness vary. Human verification is mandatory.
+
+References:
+- https://www.openstreetmap.org/copyright
+- https://wiki.openstreetmap.org/wiki/Overpass_API
+- https://operations.osmfoundation.org/policies/api/
+
+## CBC directory
+
+The CBC Digital Cinema page exposes theatre codes, names, city/district and seating details. It is useful as a cross-check, but the page is not a documented live showtime API. Confirm reuse/redistribution rights before bulk importing its records.
+
+Reference: https://cbcindia.gov.in/digital_cinema/
+
+## BookMyShow documentation and access
+
+No official public developer documentation for a third-party movie-showtime/booking-status API has been verified for MovieTickHunt.
+
+- Official contact route: https://in.bookmyshow.com/contactus
+- Official support article for partnership enquiries (event listing context): https://support.bookmyshow.com/support/solutions/articles/4000160451-want-to-list-an-event-on-bookmyshow-
+- Ask specifically for written approval and documentation covering read-only cinema/showtime/booking-status access, polling, storage, attribution, commercial use and whether the access is free.
+- The BookMyShow Partner app is restricted to registered cinema partners; it is not a public developer API.
+
+An unofficial community repository documents observed internal BookMyShow endpoints:
+https://github.com/wrap-away/BMS-API-Documentation
+
+**This is not official documentation, not a supported API, and not evidence of permission. Do not integrate its private/internal endpoints.** It is shared only as background material for evaluating what has been reverse-engineered; ask BookMyShow for an approved integration instead.
+
+## Verification workflow
+
+1. Imported records start as `needs_review`.
+2. An admin checks the official cinema-chain site or another reliable source.
+3. Mark a valid location `verified` and set `last_verified_at`.
+4. Mark false/duplicate records `rejected`; mark permanently closed locations `closed`.
+5. Keep the original OSM source ID and source URL for traceability.
+
+A verified theatre record means the cinema location has been checked. It does **not** mean its showtimes or booking status are monitored.
+
+## Booking availability remains a separate integration
+
+Do not infer booking-open from:
+- OSM or CBC theatre records;
+- TMDB release dates or catalogue status;
+- a movie announcement;
+- a stale cache;
+- a manually saved user preference.
+
+A real booking-open alert requires a fresh result from an authorized booking provider or a documented human verification event, with the source and official booking URL recorded.
+
+## Free-only guardrails
+
+- No Google Places, paid geocoding, paid scraping, proxy rotation or paid data feeds.
+- No undocumented BookMyShow or District endpoints.
+- No automated scraping of CBC or cinema websites.
+- Do not query public Overpass on every page load.
+- If a public data source's limits or reuse terms are unclear, pause and verify before using it.
