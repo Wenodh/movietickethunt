@@ -3,15 +3,29 @@
 ## Current application
 
 - Next.js App Router + TypeScript.
-- Wikidata API search provides supplementary film metadata.
+- TMDB API provides India-region movie catalogue sections and title search.
 - Browser localStorage stores watch-alert preferences on the device that created them.
 - Browser Notification API currently supports permission and local test notifications only.
 - No authentication, cross-device sync, booking checks or remote notification delivery is active yet.
 - The UI distinguishes saved preferences from monitored alerts and confirmed booking availability.
 
-## Metadata source
+## Movie catalogue
 
-The server route `/api/movies/search` calls Wikidata's public Action API. Search results are enriched with film type, publication-date and country-of-origin claims. Results are cached for one hour. Wikidata metadata may be incomplete or stale and publication dates do not necessarily indicate the Indian theatrical release date. Source entity links are displayed to users.
+- Server-side provider client: `lib/movies/tmdb.ts`.
+- Catalogue endpoint: `GET /api/movies?section=upcoming|now_playing|popular&page=1`.
+- Search endpoint: `GET /api/movies/search?q=...`.
+- The server uses `TMDB_ACCESS_TOKEN` as a Bearer token. The token is never sent to the browser.
+- TMDB responses are cached at the Next.js fetch layer; genres are cached for 24 hours, search for one hour, popular lists for six hours and release lists for three hours.
+- The UI supports original-language filtering and pagination.
+- Poster images are loaded from TMDB's image CDN using Next.js image optimization.
+
+TMDB's `region=IN` parameter filters regional release metadata; it does not guarantee that every result has an India theatrical release date. “Now playing” is TMDB's regional listing, not confirmed showtimes or ticket availability. Never use this catalogue as a booking-status signal.
+
+## Licensing and attribution
+
+TMDB's developer API is free for non-commercial use with attribution. Projects whose primary purpose is revenue generation require a separate commercial license. Verify that the intended deployment and use are eligible before production. Follow TMDB's current attribution requirements and use an approved TMDB logo asset from its official logos page; do not create or recolor a logo.
+
+The interface includes a non-endorsement notice and source links. Add the approved TMDB logo in the product credits/footer before a public release.
 
 ## Provider adapter contract
 

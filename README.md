@@ -5,9 +5,10 @@ India-focused movie discovery and booking-opening alert preferences.
 ## Current status
 
 - Next.js + TypeScript application foundation.
-- Movie title search uses the public Wikidata API (no API key).
-- Results show source links, descriptions and available publication-date metadata.
-- Movie metadata is not authoritative for India release dates or ticket booking status.
+- TMDB-powered catalogue: upcoming, now-playing and popular movies, plus title search.
+- India-region catalogue requests, original-language filtering, pagination and movie posters.
+- TMDB credentials are read only by server-side API routes; never add real credentials to Git.
+- Movie metadata is not proof of theatre showtimes or ticket-booking availability.
 - Alert preferences can be created, paused, resumed and deleted.
 - Alert preferences persist in the current browser using localStorage.
 - Browser notification permission and a local test notification are available in Settings.
@@ -28,11 +29,24 @@ This project must use only free and open-source tools, services, APIs, libraries
 
 This policy is permanent and applies to all future features and contributors.
 
+## TMDB credentials and licensing
+
+Add the following variables to local `.env.local` and to Vercel Project Settings → Environment Variables. Use the same names in both places:
+
+```env
+TMDB_API_KEY=your_api_key
+TMDB_ACCESS_TOKEN=your_api_read_access_token
+```
+
+The application authenticates server-side with `TMDB_ACCESS_TOKEN` as a Bearer token. `TMDB_API_KEY` is retained for future API methods that specifically require a v3 key. Do not prefix either variable with `NEXT_PUBLIC_`. Never commit real values to GitHub. Redeploy after changing Vercel environment variables.
+
+**Licensing:** TMDB's free developer API is for non-commercial use with attribution. If MovieTickHunt's primary purpose is to generate revenue, contact TMDB for a commercial license before production use. An API key does not itself grant commercial permission. Follow current logo and attribution requirements.
+
 ## Stack
 
 - Next.js App Router + TypeScript
 - Tailwind CSS
-- Wikidata public API for supplementary movie metadata
+- TMDB API for movie discovery metadata (subject to applicable license terms)
 - Browser localStorage for the no-account starter watchlist
 - Browser Notification API for local permission/test only
 - Optional Supabase only after the owner configures a free-tier project and verifies current quotas and pause behavior
@@ -51,6 +65,6 @@ Open http://localhost:3000.
 
 ## Provider and data limitations
 
-The app must not claim that a booking is open unless a trusted, authorized source confirms it. Public GitHub code does not grant API permission or transfer its author's access rights. No unauthorized scraping, proxy rotation, personal-account automation, or paid data services are permitted.
+The app must not claim that a booking is open unless a trusted, authorized source confirms it. TMDB's India-region upcoming/now-playing lists are catalogue metadata, not cinema-level showtimes or booking status. Public GitHub code does not grant API permission or transfer its author's access rights. No unauthorized scraping, proxy rotation, personal-account automation, or paid data services are permitted.
 
 See [provider research](docs/PROVIDER_RESEARCH.md) and [architecture](docs/ARCHITECTURE.md).
