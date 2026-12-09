@@ -21,6 +21,7 @@ MovieTickHunt is an India-focused movie discovery app with local watch-alert pre
 - Alert preferences are browser-local; they do not sync across devices.
 - Browser notifications are local/test functionality, not reliable background push delivery.
 - No booking-provider polling, Telegram delivery, account system or remote alert worker is active.
+- A reviewable OpenStreetMap theatre import script is available; it does not automatically populate production data.
 
 ## 🧭 Documentation
 
@@ -30,6 +31,7 @@ MovieTickHunt is an India-focused movie discovery app with local watch-alert pre
 | [Development guide](docs/DEVELOPMENT.md) | Setup, scripts, code conventions and validation |
 | [Security](docs/SECURITY.md) | Secrets, API boundaries, threat model and release checks |
 | [Provider research](docs/PROVIDER_RESEARCH.md) | TMDB licensing and authorized booking-provider criteria |
+| [Theatre data](docs/THEATRE_DATA.md) | Free OSM cinema imports, verification and provider access |
 
 ## 🧰 Technology
 
@@ -97,4 +99,4 @@ This policy is a project constraint for all future features and contributors. It
 
 A booking alert may be described as confirmed only when an authorized provider returns a successful, sufficiently fresh booking-status result. Catalogue metadata, release dates, cached stale responses and user-saved preferences must never be presented as proof that booking is open.
 
-See [Provider research](docs/PROVIDER_RESEARCH.md) before adding any movie or ticket provider.
+See [Provider research](docs/PROVIDER_RESEARCH.md) before adding any movie or ticket provider. For the free theatre-directory import, follow [Theatre data](docs/THEATRE_DATA.md).
