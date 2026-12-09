@@ -1,99 +1,233 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { BellPlus, ExternalLink, Film, Search } from "lucide-react";
-import type { Movie } from "@/types";
+import { BellPlus, Film, Search, SlidersHorizontal, X } from "lucide-react";
+import type { Movie, MovieSection } from "@/types";
 import { MovieCard } from "@/components/movie-card";
+import { fetchMovieApi, type MovieApiResponse } from "@/lib/movies/client-cache";
 
-type SearchResponse = { movies: Movie[]; source?: string; error?: string };
+const sections: Array<{ id: MovieSection; label: string; description: string }> = [
+  { id: "upcoming", label: "Upcoming", description: "Upcoming releases listed for India" },
+  { id: "now_playing", label: "Now playing", description: "Movies currently listed in Indian theatres" },
+  { id: "popular", label: "Popular", description: "Popular titles across TMDB" },
+];
 
-export function MovieBrowser({ movies: initialMovies }: { movies: Movie[] }) {
+const languages = [
+  ["all", "All languages"], ["te", "Telugu"], ["hi", "Hindi"], ["ta", "Tamil"],
+  ["ml", "Malayalam"], ["kn", "Kannada"], ["en", "English"], ["bn", "Bengali"],
+  ["mr", "Marathi"], ["pa", "Punjabi"], ["gu", "Gujarati"], ["or", "Odia"],
+] as const;
+
+const SEARCH_DEBOUNCE_MS = 400;
+const CATALOGUE_CACHE_MS = 3 * 60 * 1000;
+const SEARCH_CACHE_MS = 2 * 60 * 1000;
+
+function uniqueMovies(existing: Movie[], incoming: Movie[]) {
+  const seen = new Set(existing.map((movie) => movie.id));
+  return [...existing, ...incoming.filter((movie) => !seen.has(movie.id))];
+}
+
+export function MovieBrowser() {
+  const [section, setSection] = useState<MovieSection>("upcoming");
   const [query, setQuery] = useState("");
-  const [movies, setMovies] = useState(initialMovies);
-  const [loading, setLoading] = useState(false);
+  const [language, setLanguage] = useState("all");
+  const [movies, setMovies] = useState<Movie[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalResults, setTotalResults] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
-  const [searched, setSearched] = useState(false);
+  const requestSequence = useRef(0);
+  const activeListKey = useRef("");
+
+  const normalizedQuery = query.trim().replace(/\s+/g, " ");
+  const isSearch = normalizedQuery.length >= 2;
+  const searched = isSearch;
+  const listKey = isSearch
+    ? `search:${normalizedQuery.toLowerCase()}`
+    : `section:${section}`;
 
   useEffect(() => {
-    const normalized = query.trim();
-    if (normalized.length < 2) return;
+    const sequence = ++requestSequence.current;
+    activeListKey.current = listKey;
+    let cancelled = false;
 
-    const controller = new AbortController();
+    // A one-character query is not sent to TMDB; the selected catalogue is shown.
+    const url = isSearch
+      ? `/api/movies/search?q=${encodeURIComponent(normalizedQuery.toLowerCase())}&page=1`
+      : `/api/movies?section=${section}&page=1`;
+    const ttl = isSearch ? SEARCH_CACHE_MS : CATALOGUE_CACHE_MS;
+    const delay = isSearch ? SEARCH_DEBOUNCE_MS : 0;
+
     const timer = window.setTimeout(async () => {
       setLoading(true);
       setError("");
       try {
-        const response = await fetch("/api/movies/search?q=" + encodeURIComponent(normalized), {
-          signal: controller.signal,
-        });
-        const data = await response.json() as SearchResponse;
-        if (!response.ok) throw new Error(data.error ?? "Movie search failed.");
-        setMovies(data.movies);
-        setSearched(true);
+        const data: MovieApiResponse = await fetchMovieApi(url, ttl);
+        if (cancelled || sequence !== requestSequence.current) return;
+        setMovies(data.movies ?? []);
+        setPage(data.page ?? 1);
+        setTotalPages(data.totalPages ?? 1);
+        setTotalResults(data.totalResults ?? data.movies.length);
       } catch (cause) {
-        if (cause instanceof Error && cause.name === "AbortError") return;
-        setError(cause instanceof Error ? cause.message : "Movie search failed.");
+        if (cancelled || sequence !== requestSequence.current) return;
+        setError(cause instanceof Error ? cause.message : "Unable to load movies.");
         setMovies([]);
-        setSearched(true);
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!cancelled && sequence === requestSequence.current) setLoading(false);
       }
-    }, 350);
+    }, delay);
 
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
-      controller.abort();
     };
-  }, [query]);
+  }, [section, normalizedQuery, isSearch, listKey]);
 
-  function updateQuery(value: string) {
-    setQuery(value);
-    if (value.trim().length < 2) {
-      setMovies(initialMovies);
-      setError("");
-      setSearched(false);
-      setLoading(false);
+  const visibleMovies = useMemo(
+    () => language === "all" ? movies : movies.filter((movie) => movie.languageCode === language),
+    [language, movies],
+  );
+
+  async function loadMore() {
+    if (page >= totalPages || loadingMore || loading) return;
+
+    const expectedListKey = listKey;
+    const nextPage = page + 1;
+    const url = isSearch
+      ? `/api/movies/search?q=${encodeURIComponent(normalizedQuery.toLowerCase())}&page=${nextPage}`
+      : `/api/movies?section=${section}&page=${nextPage}`;
+
+    setLoadingMore(true);
+    setError("");
+    try {
+      const data = await fetchMovieApi(url, isSearch ? SEARCH_CACHE_MS : CATALOGUE_CACHE_MS);
+      if (activeListKey.current !== expectedListKey) return;
+      setMovies((current) => uniqueMovies(current, data.movies ?? []));
+      setPage(data.page ?? nextPage);
+      setTotalPages(data.totalPages ?? totalPages);
+      setTotalResults(data.totalResults ?? totalResults);
+    } catch (cause) {
+      if (activeListKey.current === expectedListKey) {
+        setError(cause instanceof Error ? cause.message : "Unable to load more movies.");
+      }
+    } finally {
+      setLoadingMore(false);
     }
   }
 
+  function changeSection(nextSection: MovieSection) {
+    setQuery("");
+    setLanguage("all");
+    setSection(nextSection);
+  }
+
+  const activeSection = sections.find((item) => item.id === section);
+
   return (
     <>
-      <div className="panel mt-7 flex flex-wrap items-center gap-3 p-3">
-        <label className="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2.5">
-          <Search size={16} className="muted"/>
-          <input aria-label="Search movies" value={query} onChange={(event) => updateQuery(event.target.value)} placeholder="Search movie titles (e.g. Indian films)" className="w-full bg-transparent text-sm outline-none placeholder:text-slate-500"/>
-        </label>
-        {loading && <span className="muted px-2 text-xs">Searching…</span>}
+      <div className="panel mt-7 space-y-4 p-3 sm:p-4">
+        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Movie catalogue sections">
+          {sections.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={section === item.id && !searched}
+              onClick={() => changeSection(item.id)}
+              className={`rounded-xl px-3 py-2 text-xs font-semibold transition ${section === item.id && !searched ? "bg-lime-300 text-slate-950" : "border border-white/10 text-slate-300 hover:bg-white/5"}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2.5">
+            <Search size={16} className="muted"/>
+            <input
+              aria-label="Search movies"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search movie titles…"
+              className="w-full bg-transparent text-sm outline-none placeholder:text-slate-500"
+            />
+            {query && (
+              <button type="button" onClick={() => setQuery("")} aria-label="Clear search">
+                <X size={15} className="muted"/>
+              </button>
+            )}
+          </label>
+          <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 text-xs text-slate-300">
+            <SlidersHorizontal size={14} className="muted"/>
+            <span className="sr-only">Filter by original language</span>
+            <select
+              aria-label="Filter by original language"
+              value={language}
+              onChange={(event) => setLanguage(event.target.value)}
+              className="bg-transparent outline-none"
+            >
+              {languages.map(([value, label]) => (
+                <option key={value} value={value} className="bg-slate-900">{label}</option>
+              ))}
+            </select>
+          </label>
+          {loading && <span className="muted px-2 text-xs">Loading…</span>}
+        </div>
+        {normalizedQuery.length === 1 && (
+          <p className="muted text-[11px]">Enter at least 2 characters to search.</p>
+        )}
       </div>
 
-      <div className="mb-4 mt-7 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-4 mt-7 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="font-semibold">{searched ? "Search results" : "Movie catalogue"}</h2>
-          <p className="muted mt-1 text-[10px]">Metadata from Wikidata · not live ticket availability</p>
+          <h2 className="font-semibold">{searched ? "Search results" : activeSection?.label}</h2>
+          <p className="muted mt-1 text-[10px]">
+            {searched ? `Matching titles for “${normalizedQuery}”` : activeSection?.description}
+            {" "}· TMDB metadata, not ticket availability
+          </p>
         </div>
-        <span className="muted text-xs">{movies.length} titles</span>
+        <span className="muted text-xs">
+          {visibleMovies.length}{language === "all" ? ` of ${totalResults.toLocaleString()} titles` : " matching titles"}
+        </span>
       </div>
 
       {error ? (
         <div role="alert" className="panel px-5 py-8 text-center">
-          <p className="text-sm font-medium">Search is temporarily unavailable</p>
+          <p className="text-sm font-medium">Movie catalogue unavailable</p>
           <p className="muted mt-2 text-xs">{error}</p>
         </div>
-      ) : movies.length ? (
+      ) : visibleMovies.length ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {movies.map((movie) => <MovieCard key={movie.id} movie={movie}/>)}
+          {visibleMovies.map((movie) => <MovieCard key={movie.id} movie={movie}/>)}
         </div>
       ) : (
         <div className="panel px-5 py-12 text-center">
           <Film className="mx-auto mb-3 text-slate-500" size={25}/>
-          <p className="font-medium">{loading ? "Searching movie metadata…" : searched ? "No verified film matches found" : "Search for a movie to get started"}</p>
-          <p className="muted mx-auto mt-2 max-w-md text-xs leading-5">Search uses Wikidata&apos;s public knowledge graph. Coverage and release dates vary; missing details are left blank rather than guessed.</p>
-          <Link href={query ? "/alerts?movie=" + encodeURIComponent(query) : "/alerts"} className="primary-button mt-4"><BellPlus size={14}/> Create a watch alert</Link>
+          <p className="font-medium">
+            {loading ? "Loading movies…" : searched ? "No matching movies found" : language !== "all" ? "No titles in this language on this page" : "No movies found"}
+          </p>
+          <p className="muted mx-auto mt-2 max-w-md text-xs leading-5">
+            Movie metadata and release dates are supplied by TMDB. Regional release information can be incomplete and does not confirm ticket availability.
+          </p>
+          <Link href={normalizedQuery ? "/alerts?movie=" + encodeURIComponent(normalizedQuery) : "/alerts"} className="primary-button mt-4">
+            <BellPlus size={14}/> Create a watch alert
+          </Link>
         </div>
       )}
-      <p className="muted mt-4 text-[11px]">Wikidata is supplementary metadata only. A movie appearing here does not mean tickets are on sale or that its India release date is confirmed.</p>
-      <p className="muted mt-1 flex items-center gap-1 text-[10px]"><ExternalLink size={11}/> Data source: Wikidata (CC0); open each movie&apos;s source link on its card.</p>
+
+      {!error && page < totalPages && movies.length > 0 && (
+        <div className="mt-7 text-center">
+          <button type="button" onClick={loadMore} disabled={loadingMore || loading} className="secondary-button disabled:opacity-50">
+            {loadingMore ? "Loading…" : "Load more movies"}
+          </button>
+        </div>
+      )}
+      <div className="muted mt-6 space-y-1 text-[10px] leading-5">
+        <p>Release dates are based on TMDB regional metadata. “Now playing” reflects TMDB&apos;s India listing, not verified showtimes at a specific cinema.</p>
+        <p>This product uses the TMDB API but is not endorsed or certified by TMDB. Movie data and images are provided by TMDB. <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer" className="underline">The Movie Database</a>.</p>
+      </div>
     </>
   );
 }

@@ -1,53 +1,160 @@
-# MovieTickHunt architecture
+# 🏗️ MovieTickHunt architecture
 
-## Current application
+Last reviewed: 2026-12-10
 
-- Next.js App Router + TypeScript.
-- Wikidata API search provides supplementary film metadata.
-- Browser localStorage stores watch-alert preferences on the device that created them.
-- Browser Notification API currently supports permission and local test notifications only.
-- No authentication, cross-device sync, booking checks or remote notification delivery is active yet.
-- The UI distinguishes saved preferences from monitored alerts and confirmed booking availability.
+## 1. Product boundaries
 
-## Metadata source
+MovieTickHunt currently has two distinct concepts:
 
-The server route `/api/movies/search` calls Wikidata's public Action API. Search results are enriched with film type, publication-date and country-of-origin claims. Results are cached for one hour. Wikidata metadata may be incomplete or stale and publication dates do not necessarily indicate the Indian theatrical release date. Source entity links are displayed to users.
+1. **Movie discovery:** catalogue metadata supplied by TMDB.
+2. **Watch-alert preferences:** titles a user saves locally in their browser.
 
-## Provider adapter contract
+These concepts must remain separate. A saved preference is not an active monitoring job, and a TMDB listing is not evidence that tickets are on sale.
 
-Each approved booking provider implements `BookingProvider` in `lib/providers/types.ts`. Provider code must not be coupled to UI components or database table details.
+### Current implementation status
 
-A provider is not enabled until all of the following are documented:
-- Published API documentation or written permission.
-- Permission for automated polling, consumer alerts, and any required data storage/redistribution.
-- Free access for the intended usage, without metered billing or paid fallbacks.
-- Project-owned credentials stored only on the server, if authentication is required.
-- Rate limits, caching, attribution and retention requirements.
+| Capability | Status | Source of truth |
+| --- | --- | --- |
+| India-region movie catalogue | Implemented | TMDB API |
+| Search, language filter, pagination | Implemented | TMDB API + client UI |
+| Search debounce and duplicate-request coalescing | Implemented | Browser |
+| Catalogue/search response caching | Implemented | Browser + Next.js + CDN |
+| Saved alert preferences | Implemented locally | Browser localStorage |
+| Local notification test | Implemented | Browser Notification API |
+| Accounts and cross-device sync | Not implemented | — |
+| Cinema-level showtimes and booking status | Not implemented | — |
+| Scheduled provider polling | Not implemented | — |
+| Background push / Telegram delivery | Not implemented | — |
 
-Do not use reverse-engineered private endpoints, copy credentials from public repositories, rotate proxies, or automate personal accounts.
+## 2. High-level request flow
 
-## Data and status semantics
+```mermaid
+flowchart TD
+  UI[MovieBrowser client] -->|debounced GET| API[Next.js Route Handler]
+  API -->|server-only module| Provider[TMDB provider client]
+  Provider -->|Bearer token| TMDB[TMDB API]
+  TMDB --> Provider
+  Provider -->|normalized Movie data| API
+  API --> UI
+  UI --> Local[Browser response cache]
+  UI --> Prefs[localStorage alert preferences]
+```
 
-- `saved`: user preference exists locally; it is not being checked.
-- `paused`: user preference is retained but inactive.
-- `available`: may be returned only by an approved provider after a successful live check.
-- `unknown` or stale provider results must never be presented as booking-open.
+- `components/movie-browser.tsx` owns interactive search, section selection, language filtering and pagination.
+- `app/api/movies/route.ts` serves catalogue sections.
+- `app/api/movies/search/route.ts` serves title search.
+- `lib/movies/tmdb.ts` is the server-only TMDB adapter and normalizes provider records into the app's `Movie` type.
+- `lib/movies/client-cache.ts` caches successful browser API responses and coalesces identical concurrent requests.
+- UI components must not call TMDB directly or receive its secret token.
 
-## Future persistence and monitoring
+## 3. API contract
 
-Supabase PostgreSQL/Auth remain optional. Add them only after the owner configures a free-tier project and verifies current quotas and pause behavior. Never expose a service-role key to the browser.
+### Catalogue
 
-A separate worker may poll due monitoring targets only after an authorized provider adapter exists. If no free always-on worker host is available, use existing hardware or a public-repository GitHub Actions runner only where the current terms permit it. Do not rely on a paid cron/queue/worker product.
+`GET /api/movies?section=upcoming|now_playing|popular&page=1`
 
-## Notifications
+- `section` must be one of the supported values.
+- `page` is bounded to 1–500.
+- Response contains `movies`, `page`, `totalPages`, `totalResults`, `section`, `source` and `fetchedAt`.
 
-Browser notification permission is a local capability, not a push subscription. Reliable background web push requires a service worker, project-owned VAPID keys, durable subscription storage and a trusted server-side sender. Telegram delivery requires a bot token created by the project owner and secure user-to-chat linking. Do not accept provider or bot tokens in browser code.
+### Search
 
-## Free-only controls
+`GET /api/movies/search?q=<query>&page=1`
 
-- No paid service dependencies or paid fallback providers.
-- No automatic plan upgrades or billing configuration.
-- No secrets in client-side code.
-- No service-role key in browser bundles.
-- Verify free-tier limits and terms before enabling any integration.
-- If a capability has no authorized free option, leave it disabled.
+- Query is trimmed and repeated whitespace is collapsed.
+- Query length must be 2–80 characters.
+- Page is bounded to 1–500.
+- Adult results are excluded at the TMDB request level.
+- Search requests use the India region parameter.
+
+### Error semantics
+
+- Invalid input returns HTTP 400.
+- Missing server credentials return HTTP 503.
+- Upstream rate limiting returns HTTP 429.
+- Other upstream failures return HTTP 502.
+- Do not cache failed responses in the browser cache.
+- UI must show an error state rather than silently treating an upstream failure as an empty successful result.
+
+## 4. Search and request lifecycle
+
+- Wait 400 ms after the user stops typing before starting a search.
+- Do not send one-character queries; two characters are the minimum.
+- Normalize whitespace and use a canonical lower-case query in the client URL/cache key.
+- A request sequence/cancellation guard prevents stale responses from replacing the latest UI state.
+- The UI ignores stale results; this is not a guarantee that an already-started network request was aborted.
+- Identical concurrent browser requests share one Promise.
+- Pagination pages are separate cache entries; append results by unique TMDB movie ID.
+- Avoid adding a second effect or independent fetch path for the same catalogue state.
+
+## 5. Cache strategy
+
+| Layer | Scope | Current policy | Purpose |
+| --- | --- | --- | --- |
+| Browser response cache | Current browser tab/runtime | Search 2 min; catalogue page 3 min; max 100 entries | Avoid repeat UI requests |
+| Browser in-flight map | Current browser tab/runtime | Same URL shares one Promise | Avoid duplicate concurrent requests |
+| Next.js Data Cache | Server/platform cache | Search 1 h; popular 6 h; upcoming/now-playing 3 h; genres 24 h | Reduce TMDB calls across requests |
+| Server in-flight map | Warm server process/instance | Same upstream URL shares one Promise during a cache miss | Coalesce concurrent misses |
+| Route response/CDN cache | Shared cache where supported | Search 1 h; popular 6 h; other catalogue sections 3 h; stale-while-revalidate 24 h | Reduce repeated route execution |
+
+**Important implementation notes**
+
+- The browser and server in-memory Maps are process-local. They are not distributed caches and can reset on reload, deployment, cold start or instance replacement.
+- Next.js Data Cache and CDN behavior depend on the deployment adapter/platform and its cache configuration. Do not assume every serverless instance shares a process-local Map.
+- Cache only public catalogue metadata. Never put user-specific preferences, credentials or future private booking subscriptions in a shared public cache.
+- Do not cache failed responses as successful empty results.
+- Keep cache keys deterministic. If a response varies by region, language, account or permission, include the relevant normalized dimension in the key.
+- Revisit TTLs when provider terms, data freshness requirements or upstream limits change.
+- Do not add Redis or a paid cache product just to optimize this small public catalogue.
+
+## 6. TMDB mapping and date semantics
+
+- TMDB calls are made only from the server.
+- Requests use `region=IN` and `language=en-US` for the current catalogue.
+- Genre IDs are mapped through a cached genre list.
+- Poster/backdrop paths are rendered using TMDB image URLs and the configured Next.js remote image host.
+- TMDB's `upcoming` and `now_playing` endpoints are regional metadata lists, not cinema-specific schedules.
+- A release date can be missing, estimated, changed or not representative of every Indian language/market.
+- The current normalized status is a UI hint only; it must not drive booking alerts.
+
+## 7. Provider adapter boundary
+
+Any future booking provider must be isolated behind a server-side adapter and a typed provider contract. Do not import provider clients into React components.
+
+Before enabling an adapter, record:
+- Official API documentation or written authorization.
+- Allowed purpose, polling frequency, data storage and redistribution rights.
+- Free-tier quota and whether the intended use is commercial.
+- Authentication and secret-storage requirements.
+- Rate limits, cache policy, attribution and data-retention rules.
+- Provider outage, stale-data and retry behavior.
+
+Never use undocumented private endpoints, reverse-engineered app APIs, copied tokens, proxy rotation or personal-account automation.
+
+## 8. Persistence and notifications
+
+- Current alert preferences are localStorage data and are available only in the browser profile/device that created them.
+- Do not store secrets, identity documents or sensitive personal data in localStorage.
+- Browser notification permission does not imply background delivery or a durable push subscription.
+- Reliable web push would require a service worker, VAPID keys, durable subscription storage and an authorized server-side sender.
+- Cross-device preferences require authentication and a server-side data store. Keep that feature disabled until its security and free-tier viability are reviewed.
+
+## 9. Performance, accessibility and SEO
+
+- Keep the interactive client boundary as small as practical; prefer Server Components for static page composition.
+- Use `next/image` for remote posters and keep the remote host allowlist narrow.
+- Provide loading, empty, error and retry states.
+- Keep keyboard focus visible; use semantic buttons, labels and accessible status/error announcements.
+- Ensure tabs and filters expose correct accessible names and states.
+- Provide page metadata, canonical URL strategy, sitemap and robots policy before SEO launch.
+- Measure production behavior with Lighthouse and browser DevTools before introducing analytics or monitoring dependencies.
+
+## 10. Operational safeguards
+
+- Validate all URL query parameters at the route boundary.
+- Keep TMDB tokens server-only and use `import "server-only"` in the provider module.
+- Use request timeouts and map upstream errors to stable HTTP statuses.
+- Add application-level abuse/rate limiting before opening public endpoints to significant traffic; upstream TMDB rate limiting alone does not protect the app from abusive clients.
+- Add structured, redacted logs before operating scheduled jobs. Never log authorization headers or secret values.
+- Run lint, typecheck and production build before merging.
+- Keep provider licensing approval as a release gate.

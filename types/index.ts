@@ -1,18 +1,21 @@
+export type MovieSection = "upcoming" | "now_playing" | "popular";
+
 export type Movie = {
-  id: string;
+  id: number;
   title: string;
+  originalTitle: string;
   language: string;
-  industry: string;
+  languageCode: string;
   releaseLabel: string;
   releaseDate: string;
-  certification: string;
   genres: string[];
-  posterClass: string;
+  posterPath: string | null;
+  backdropPath: string | null;
+  voteAverage: number;
+  overview: string;
   status: "upcoming" | "released" | "unknown";
-  description?: string;
-  sourceName?: string;
-  sourceUrl?: string;
-  countryVerified?: boolean;
+  sourceName: "TMDB";
+  sourceUrl: string;
 };
 
 export type AlertDateMode = "premiere" | "opening_day" | "weekend" | "any" | "custom";

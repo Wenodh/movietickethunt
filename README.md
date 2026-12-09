@@ -1,56 +1,100 @@
-# MovieTickHunt
+# 🎬 MovieTickHunt
 
-India-focused movie discovery and booking-opening alert preferences.
+**Discover movies. Save titles. Be ready when booking opens.**
 
-## Current status
+MovieTickHunt is an India-focused movie discovery app with local watch-alert preferences. Its current catalogue is powered by TMDB metadata. It does **not** currently monitor cinema showtimes or confirm when ticket booking opens.
 
-- Next.js + TypeScript application foundation.
-- Movie title search uses the public Wikidata API (no API key).
-- Results show source links, descriptions and available publication-date metadata.
-- Movie metadata is not authoritative for India release dates or ticket booking status.
-- Alert preferences can be created, paused, resumed and deleted.
-- Alert preferences persist in the current browser using localStorage.
-- Browser notification permission and a local test notification are available in Settings.
-- Live booking availability, background push, Telegram delivery, cross-device sync and provider polling are not active until authorized provider access and project-owned backend credentials are configured.
+## ✨ Current capabilities
 
-## Permanent free-only policy
+- 🇮🇳 India-region upcoming, now-playing and popular catalogue sections.
+- 🔎 Movie-title search with a 400 ms debounce and a two-character minimum.
+- 🗣️ Original-language filtering and paginated results.
+- 🖼️ TMDB posters, ratings, genres and release metadata.
+- ⚡ Bounded browser response cache, concurrent-request deduplication, server Data Cache and CDN-friendly response caching.
+- 🔔 Local alert preferences stored in the current browser.
+- 🔕 Pause, resume and delete saved preferences.
+- 🧪 Browser notification permission and a local test notification.
 
-This project must use only free and open-source tools, services, APIs, libraries, and infrastructure.
+### Current limitations
 
-- Paid or billable services are prohibited, even if explicitly approved later.
-- Never configure automatic upgrades, paid fallbacks, paid API plans, or billing methods.
-- Never use paid scraping, proxy, email, SMS, WhatsApp, hosting, analytics, monitoring, or database services.
-- Verify current free-tier eligibility, usage limits, commercial-use permissions, and terms before integrating any external service.
-- Never copy API keys, tokens, cookies, passwords or other credentials from third-party GitHub repositories.
-- Keep secrets server-side; never expose provider tokens in client bundles.
-- Review dependency licenses and infrastructure changes before deployment.
-- If a required capability is not available through a legitimate free option, keep it optional, self-host it, or omit it.
+- TMDB regional listings are metadata, **not verified cinema-level showtimes or booking status**.
+- Alert preferences are browser-local; they do not sync across devices.
+- Browser notifications are local/test functionality, not reliable background push delivery.
+- No booking-provider polling, Telegram delivery, account system or remote alert worker is active.
 
-This policy is permanent and applies to all future features and contributors.
+## 🧭 Documentation
 
-## Stack
+| Document | What it covers |
+| --- | --- |
+| [Architecture](docs/ARCHITECTURE.md) | Components, request flow, cache layers and data semantics |
+| [Development guide](docs/DEVELOPMENT.md) | Setup, scripts, code conventions and validation |
+| [Security](docs/SECURITY.md) | Secrets, API boundaries, threat model and release checks |
+| [Provider research](docs/PROVIDER_RESEARCH.md) | TMDB licensing and authorized booking-provider criteria |
 
-- Next.js App Router + TypeScript
+## 🧰 Technology
+
+- Next.js App Router, React and TypeScript
 - Tailwind CSS
-- Wikidata public API for supplementary movie metadata
-- Browser localStorage for the no-account starter watchlist
-- Browser Notification API for local permission/test only
-- Optional Supabase only after the owner configures a free-tier project and verifies current quotas and pause behavior
-- Booking-provider adapters only after written or documented authorization
+- TMDB API (catalogue metadata only; subject to TMDB terms)
+- Browser localStorage and Notification API
+- npm
 
-## Local development
+## 🚀 Local development
 
-Requirements: Node.js 22 and npm.
+**Requirements:** Node.js 22+ and npm.
 
 ```bash
-npm install
+git clone https://github.com/Wenodh/movietickethunt.git
+cd movietickethunt
+npm ci
+cp .env.example .env.local
+```
+
+Add your credentials to `.env.local` (see [TMDB credentials and licensing](#-tmdb-credentials-and-licensing)), then run:
+
+```bash
 npm run dev
 ```
 
 Open http://localhost:3000.
 
-## Provider and data limitations
+Useful validation commands:
 
-The app must not claim that a booking is open unless a trusted, authorized source confirms it. Public GitHub code does not grant API permission or transfer its author's access rights. No unauthorized scraping, proxy rotation, personal-account automation, or paid data services are permitted.
+```bash
+npm run lint
+npm run typecheck
+npm run build
+```
 
-See [provider research](docs/PROVIDER_RESEARCH.md) and [architecture](docs/ARCHITECTURE.md).
+## 🔐 TMDB credentials and licensing
+
+The server-side integration reads the TMDB API Read Access Token:
+
+```env
+TMDB_ACCESS_TOKEN=your_api_read_access_token
+```
+
+`TMDB_API_KEY` is retained for future endpoints that specifically require a v3 API key; the current catalogue integration uses `TMDB_ACCESS_TOKEN` as a Bearer token.
+
+Add real values only to local `.env.local` and the hosting provider's server-side environment settings. Never use a `NEXT_PUBLIC_` prefix for credentials, commit real values, or expose them in browser code. Redeploy after changing production environment variables.
+
+**Important licensing gate:** TMDB's free developer API is intended for non-commercial use with attribution. Commercial use requires separate permission/licensing from TMDB. A valid API key does not grant commercial rights. Confirm eligibility for the actual business model before public/commercial launch. Follow the current [TMDB attribution requirements](https://www.themoviedb.org/about/logos-attribution).
+
+## 🆓 Permanent free-only project policy
+
+This project must use only legitimately free and open-source tools, services, APIs, libraries and infrastructure.
+
+- Paid or billable services are prohibited, including paid fallbacks and automatic upgrades.
+- Do not add metered billing, paid plans, paid scraping/proxy services, or usage-based infrastructure.
+- Check current free-tier limits, terms, commercial-use permissions and service pause behavior before integrating anything.
+- Never copy credentials, cookies, tokens or personal access from third-party repositories or accounts.
+- Prefer platform capabilities and small dependencies over adding packages without a clear need.
+- If a capability has no authorized, sustainable free option, leave it disabled or omit it.
+
+This policy is a project constraint for all future features and contributors. It does not override third-party licensing: a free API tier may still prohibit commercial use.
+
+## 🎟️ Booking-data integrity
+
+A booking alert may be described as confirmed only when an authorized provider returns a successful, sufficiently fresh booking-status result. Catalogue metadata, release dates, cached stale responses and user-saved preferences must never be presented as proof that booking is open.
+
+See [Provider research](docs/PROVIDER_RESEARCH.md) before adding any movie or ticket provider.

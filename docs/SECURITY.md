@@ -1,0 +1,85 @@
+# 🔐 Security and privacy
+
+Last reviewed: 2026-12-10
+
+## Security posture today
+
+MovieTickHunt is currently a small public catalogue application. It does not yet have accounts, server-side user profiles, remote alert subscriptions or booking-provider polling.
+
+| Area | Current behavior | Security implication |
+| --- | --- | --- |
+| TMDB token | Server-side environment variable | Never expose in client bundles or logs |
+| API routes | Public read-only catalogue/search endpoints | Validate input and plan abuse controls |
+| Browser preferences | localStorage | Device/browser scoped; not suitable for secrets |
+| Notifications | Browser permission and local test | Not a trusted server notification channel |
+| Shared cache | Public catalogue metadata | Do not place private/user-specific data in it |
+
+## Secrets management
+
+- Keep real values in local `.env.local` and server-side deployment environment settings.
+- Never commit `.env.local`, API tokens, cookies, passwords, private keys or service-role keys.
+- Never prefix secrets with `NEXT_PUBLIC_`.
+- Do not pass provider credentials as React props or API response fields.
+- Keep `import "server-only"` in provider modules that read secrets.
+- Redact authorization headers and tokens from logs, error reports and screenshots.
+- Rotate a credential immediately if it is exposed.
+
+## Public API route controls
+
+The catalogue endpoints are publicly callable. Current input validation bounds the search query and page number, and upstream TMDB responses are cached. This is not equivalent to application-level abuse protection.
+
+Before significant public traffic:
+- Add an appropriate per-IP or abuse-aware rate limit that does not rely solely on the upstream provider's 429 response.
+- Consider request concurrency limits and response-size bounds.
+- Ensure cache keys cannot be manipulated to bypass normalization or create unbounded unique requests.
+- Avoid logging raw user search terms if they may contain personal information.
+- Return generic public errors; keep detailed provider diagnostics in redacted server logs.
+
+Do not add a paid rate-limiting product. If a legitimate free/self-hosted control is not available, document the limitation and keep traffic exposure appropriate.
+
+## Cache isolation
+
+- Current cached catalogue data is public and identical for all users.
+- Never cache private alert preferences, authentication responses, personal identifiers or user-specific booking subscriptions under a shared public cache key.
+- If future data varies by user, tenant, region or permission, enforce authorization before returning it and include every data-affecting dimension in the cache design.
+- Do not use raw bearer tokens or cookies as cache keys.
+- Revalidate data according to its freshness requirements; stale data must not be presented as live booking status.
+
+## Browser storage and privacy
+
+- localStorage is accessible to JavaScript running on the same origin. Do not store passwords, API credentials, payment data, identity documents or sensitive personal information there.
+- Treat browser-stored alert preferences as user-controlled and potentially editable.
+- Do not assume localStorage is backed up, synchronized or available across devices.
+- Request browser notification permission only in response to a clear user action.
+- Provide a way to remove locally stored preferences.
+
+## External data and rendering
+
+- Treat TMDB and future provider payloads as untrusted external data.
+- Render text through React's normal escaping; do not use `dangerouslySetInnerHTML` for provider descriptions.
+- Validate external URLs before rendering links and use safe link attributes for new tabs.
+- Keep the Next.js image remote-host allowlist narrow.
+- Do not allow user input to choose arbitrary server-side fetch destinations.
+
+## Release security checklist
+
+- [ ] TMDB commercial/non-commercial eligibility confirmed for the intended release.
+- [ ] Production secrets configured server-side only.
+- [ ] No secrets or local environment files in Git history.
+- [ ] Public route validation and abuse controls reviewed.
+- [ ] Cache contents and audience are classified.
+- [ ] Error messages and logs do not leak credentials.
+- [ ] Dependencies and Next.js version are reviewed for security updates.
+- [ ] Production build and CI checks pass.
+- [ ] Privacy notice accurately describes local storage and notifications.
+- [ ] Any new provider's authorization and data-retention rules are documented.
+
+## Known gaps (do not assume these are already implemented)
+
+- No application-level IP rate limiter is currently present in the catalogue routes.
+- No authentication or authorization layer exists for user data.
+- No formal automated test suite is currently configured.
+- No dedicated CSP policy or security-header suite has been verified.
+- No server-side push subscription store or notification sender exists.
+
+Reassess this list whenever the app adds accounts, persistence, provider polling, user-generated content or remote notifications.
