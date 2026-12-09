@@ -4,12 +4,13 @@ Last reviewed: 2026-12-10
 
 ## 1. Product boundaries
 
-MovieTickHunt currently has two distinct concepts:
+MovieTickHunt currently has three distinct concepts:
 
 1. **Movie discovery:** catalogue metadata supplied by TMDB.
 2. **Watch-alert preferences:** titles a user saves locally in their browser.
+3. **Booking Tracker demo:** isolated fictional fixtures for testing the city/cinema/movie/session interaction flow.
 
-These concepts must remain separate. A saved preference is not an active monitoring job, and a TMDB listing is not evidence that tickets are on sale.
+These concepts must remain separate. A saved preference is not an active monitoring job, a TMDB listing is not a cinema schedule, and a demo fixture is not provider data or evidence of ticket availability.
 
 ### Current implementation status
 
@@ -23,10 +24,11 @@ These concepts must remain separate. A saved preference is not an active monitor
 | Local notification test | Implemented | Browser Notification API |
 | Theatre POI import | Developer-run, reviewable seed only | OpenStreetMap / Overpass |
 | Legacy BookMyShow compatibility probe | Developer-run, one-shot diagnostic only | Historical community endpoint notes |
-| Accounts and cross-device sync | Not implemented | — |
-| Cinema-level showtimes and booking status | Not implemented | — |
+| Booking Tracker demo journey | Implemented; fictional data only | Isolated component fixtures |
+| Live cinema-level showtimes and booking status | Disabled | No approved booking provider |
 | Scheduled provider polling | Not implemented | — |
 | Background push / Telegram delivery | Not implemented | — |
+| Accounts and cross-device sync | Not implemented | — |
 
 ## 2. High-level request flow
 
@@ -40,6 +42,9 @@ flowchart TD
   API --> UI
   UI --> Local[Browser response cache]
   UI --> Prefs[localStorage alert preferences]
+  Demo[Booking Tracker UI] --> Fixtures[Fictional demo fixtures only]
+  Demo -->|status request| Status[/api/booking-tracker/status/]
+  Status --> Registry[Empty-by-default provider registry]
   Dev[Developer CLI] -. one-shot probe .-> BMS[Historical BookMyShow endpoint]
   Dev -. reviewable import .-> OSM[OpenStreetMap Overpass]
 ```
@@ -49,6 +54,8 @@ flowchart TD
 - `app/api/movies/search/route.ts` serves title search.
 - `lib/movies/tmdb.ts` is the server-only TMDB adapter and normalizes provider records into the app's `Movie` type.
 - `lib/movies/client-cache.ts` caches successful browser API responses and coalesces identical concurrent requests.
+- `components/booking-tracker.tsx` owns demo-mode filters and session selection. Its fictional fixtures are local to this component and are not API fallbacks.
+- `app/api/booking-tracker/status/route.ts` exposes provider configuration state; it does not return demo records.
 - `scripts/check-bookmyshow-legacy.mjs` is a manual CLI diagnostic only. It is not imported by application code, exposed as an API route, scheduled, or connected to alert delivery.
 - UI components must not call TMDB directly or receive its secret token.
 
@@ -67,7 +74,7 @@ flowchart TD
 `GET /api/movies/search?q=<query>&page=1`
 
 - Query is trimmed and repeated whitespace is collapsed.
-- Query length must be 2–80 characters.
+- Query length is 2–80 characters.
 - Page is bounded to 1–500.
 - Adult results are excluded at the TMDB request level.
 - Search requests use the India region parameter.
@@ -164,7 +171,11 @@ Do not build production automation around undocumented private endpoints, revers
 - Run lint, typecheck and production build before merging.
 - Keep provider licensing approval as a release gate.
 
-
 ## 11. Booking Tracker
 
-Booking Tracker is a separate provider-backed domain. It has validated routes for regions, cinemas, open bookings, showtimes and optional seat information. The provider registry is empty by default; data routes return 503 until an approved adapter is registered. Provider region, venue, event and session codes are external mapping keys, never canonical IDs. A movie appearing in QUICKBOOK is only DETECTED; fresh showtime data is required for VERIFIED_OPEN. UNKNOWN and STALE never emit events. The first observation is a baseline; later transitions use deterministic unique event keys. City-wide alerts target monitored cinemas in a city; cinema-specific alerts use alert_theatres. No scheduler, polling worker or push sender is enabled. See [Booking Tracker](BOOKING_TRACKER.md).
+Booking Tracker has two intentionally separate surfaces:
+
+- **Demo UI:** fictional in-component fixtures support city, cinema, date, title/language filters, showtime selection, session details and alert-prefill navigation. The page labels the records as demo and explicitly says they are not real inventory.
+- **Live provider contracts:** validated server routes for regions, cinemas, open bookings, showtimes and optional seat information. The provider registry is empty by default; data routes return 503 until an approved adapter is registered. The status route only reports configuration.
+
+Never use demo fixtures as a fallback for a failed live request or as input to database records, state transitions, metrics or notifications. Provider region, venue, event and session codes are external mapping keys, never canonical IDs. A movie appearing in QUICKBOOK is only DETECTED; fresh showtime data is required for VERIFIED_OPEN. UNKNOWN and STALE never emit events. The first observation is a baseline; later transitions use deterministic unique event keys. City-wide alerts target monitored cinemas in a city; cinema-specific alerts use alert_theatres. No scheduler, polling worker or push sender is enabled. See [Booking Tracker](BOOKING_TRACKER.md).
