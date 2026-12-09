@@ -14,6 +14,13 @@ MovieTickHunt is an India-focused movie discovery app with local watch-alert pre
 - 🔔 Local alert preferences stored in the current browser.
 - 🔕 Pause, resume and delete saved preferences.
 - 🧪 Browser notification permission and a local test notification.
+- 🎟️ Interactive Booking Tracker demo journey: city, cinema, date, movie, sample showtimes and session details.
+
+### Booking Tracker demo mode
+
+The Booking Tracker currently provides an interactive **demo-only** experience using fictional fixtures. These are clearly labelled and are not real cinemas, movie schedules, provider results or ticket availability. Selecting a sample session can prefill the existing local alert form, but does not create a remote monitor or send a notification.
+
+The live booking-provider registry remains empty. The app does not silently replace failed live requests with demo data. Live monitoring, scheduled polling and background notifications are not active. See [Booking Tracker documentation](docs/BOOKING_TRACKER.md).
 
 ### Current limitations
 
@@ -32,6 +39,7 @@ MovieTickHunt is an India-focused movie discovery app with local watch-alert pre
 | [Security](docs/SECURITY.md) | Secrets, API boundaries, threat model and release checks |
 | [Provider research](docs/PROVIDER_RESEARCH.md) | TMDB licensing and authorized booking-provider criteria |
 | [Theatre data](docs/THEATRE_DATA.md) | Free OSM cinema imports, verification and provider access |
+| [Booking Tracker](docs/BOOKING_TRACKER.md) | Demo-mode behavior, provider contracts, state machine and release gates |
 
 ## 🧰 Technology
 
@@ -114,7 +122,8 @@ A booking alert may be described as confirmed only when an authorized provider r
 
 See [Provider research](docs/PROVIDER_RESEARCH.md) before adding any movie or ticket provider. For the free theatre-directory import, follow [Theatre data](docs/THEATRE_DATA.md).
 
+The Booking Tracker's sample fixtures are intentionally fictional, isolated in its client component and visibly labelled as demo. They must never become a fallback for failed provider requests or enter production availability events.
 
 ## 🎟️ Booking Tracker foundation
 
-The Booking Tracker UI is available at /booking-tracker. It includes typed server route contracts for regions, cinemas, open bookings, showtimes and optional seat information. The provider registry is intentionally empty, so live data routes return 503 until documented provider authorization is secured. Booking-state detection and database persistence foundations are implemented; scheduled polling and background notification delivery are not enabled. See [Booking Tracker documentation](docs/BOOKING_TRACKER.md).
+The Booking Tracker page is available at /booking-tracker. It includes typed server route contracts for regions, cinemas, open bookings, showtimes and optional seat information, plus an interactive demo experience for city/cinema/movie/showtime exploration. The provider registry is intentionally empty, so live data routes return 503 until documented provider authorization is secured. Booking-state detection and database persistence foundations are implemented; scheduled polling and background notification delivery are not enabled. See [Booking Tracker documentation](docs/BOOKING_TRACKER.md).
