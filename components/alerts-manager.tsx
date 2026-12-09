@@ -145,7 +145,6 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
         await registration.showNotification("MovieTickHunt test", {
           body: "Notifications are enabled on this device. This is only a test—not a booking alert.",
           tag: "movietickethunt-local-test",
-          icon: "/icon-192.png",
         });
       } else {
         new Notification("MovieTickHunt test", {
