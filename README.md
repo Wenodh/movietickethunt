@@ -11,9 +11,10 @@ MovieTickHunt is an India-focused movie discovery app with local watch-alert pre
 - 🗣️ Original-language filtering and paginated results.
 - 🖼️ TMDB posters, ratings, genres and release metadata.
 - ⚡ Bounded browser response cache, concurrent-request deduplication, server Data Cache and CDN-friendly response caching.
-- 🔔 Local alert preferences stored in the current browser.
-- 🔕 Pause, resume and delete saved preferences.
-- 🧪 Browser notification permission and a local test notification.
+- 🔔 Device-local watchlist with city-wide or cinema-specific preferences.
+- 🔎 Search and filter saved preferences; pause, resume and delete them.
+- 🧪 Request browser notification permission and send a clearly labelled local test notification.
+- 🛡️ Duplicate preference checks, custom-date validation and defensive localStorage parsing.
 - 🎟️ Interactive Booking Tracker demo journey: city, cinema, date, movie, sample showtimes and session details.
 
 ### Booking Tracker demo mode
@@ -25,7 +26,7 @@ The live booking-provider registry remains empty. The app does not silently repl
 ### Current limitations
 
 - TMDB regional listings are metadata, **not verified cinema-level showtimes or booking status**.
-- Alert preferences are browser-local; they do not sync across devices.
+- Alert preferences are browser-local; they do not sync across devices. The notification button is a one-time local test, not a booking alert.
 - Browser notifications are local/test functionality, not reliable background push delivery.
 - No booking-provider polling, Telegram delivery, account system or remote alert worker is active.
 - A reviewable OpenStreetMap theatre import script and a one-shot legacy BookMyShow compatibility probe are developer tools only; neither populates or powers production.
