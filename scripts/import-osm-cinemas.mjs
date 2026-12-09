@@ -101,7 +101,6 @@ const cinemas = payload.elements.flatMap((element) => {
 
 const citySlug = slugify(city);
 const values = cinemas.map((cinema) => `(
-  city.id,
   ${sql(cinema.name)},
   ${sql(cinema.chain)},
   ${sql(cinema.address)},
