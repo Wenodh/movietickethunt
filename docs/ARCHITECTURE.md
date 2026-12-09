@@ -20,8 +20,9 @@ These concepts must remain separate. A saved preference is not an active monitor
 | Search, language filter, pagination | Implemented | TMDB API + client UI |
 | Search debounce and duplicate-request coalescing | Implemented | Browser |
 | Catalogue/search response caching | Implemented | Browser + Next.js + CDN |
-| Saved alert preferences | Implemented locally | Browser localStorage |
-| Local notification test | Implemented | Browser Notification API |
+| Saved alert preferences, search and status filters | Implemented locally | Browser localStorage |
+| Pause/resume/delete and duplicate validation | Implemented locally | Browser localStorage |
+| Local notification permission + test | Implemented; foreground test only | Browser Notification API |
 | Theatre POI import | Developer-run, reviewable seed only | OpenStreetMap / Overpass |
 | Legacy BookMyShow compatibility probe | Developer-run, one-shot diagnostic only | Historical community endpoint notes |
 | Booking Tracker demo journey | Implemented; fictional data only | Isolated component fixtures |
@@ -145,9 +146,9 @@ Do not build production automation around undocumented private endpoints, revers
 
 ## 8. Persistence and notifications
 
-- Current alert preferences are localStorage data and are available only in the browser profile/device that created them.
+- Current alert preferences are localStorage data and are available only in the browser profile/device that created them. The Alerts UI validates stored records and supports local search, status filtering, pause/resume/delete and duplicate prevention.
 - Do not store secrets, identity documents or sensitive personal data in localStorage.
-- Browser notification permission does not imply background delivery or a durable push subscription.
+- The Alerts page can request browser notification permission and show a one-time local test notification. This does not imply background delivery or a durable push subscription.
 - Reliable web push would require a service worker, VAPID keys, durable subscription storage and an authorized server-side sender.
 - Cross-device preferences require authentication and a server-side data store. Keep that feature disabled until its security and free-tier viability are reviewed.
 
