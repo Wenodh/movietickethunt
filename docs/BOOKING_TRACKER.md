@@ -18,7 +18,7 @@ Preferences are stored under `movietickethunt.alerts.v1` in browser localStorage
 
 ## Notification test versus booking alert
 
-The **Test notification** button checks whether the current browser can display a notification. It may request permission and then displays a one-time test message. It does not use a service worker, scheduled task, remote sender or booking provider.
+The **Test notification** button checks whether the current browser can display a notification. It may request permission, registers the minimal `/sw.js` service worker, and displays a one-time test message through the service worker where supported (with a foreground Notification API fallback). It does not use a scheduled task, remote sender or booking provider.
 
 A saved preference is **not** an active monitor. The app currently has no approved live booking provider, scheduled polling worker or background push delivery. Do not describe a saved item as monitored and do not imply that a booking alert will arrive.
 
