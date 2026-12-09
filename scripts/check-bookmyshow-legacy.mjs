@@ -76,17 +76,25 @@ async function request(params, region) {
 
 function summarize(value) {
   if (Array.isArray(value)) {
-    return { shape: "array", itemCount: value.length, sample: value.slice(0, 2) };
+    const first = value[0];
+    return {
+      shape: "array",
+      itemCount: value.length,
+      itemShape: first && typeof first === "object" ? Object.keys(first).slice(0, 20) : typeof first,
+    };
   }
   if (value && typeof value === "object") {
     const entries = Object.entries(value);
     return {
       shape: "object",
       topLevelKeys: entries.slice(0, 30).map(([key]) => key),
-      sample: Object.fromEntries(entries.slice(0, 8)),
+      valueTypes: Object.fromEntries(entries.slice(0, 12).map(([key, item]) => [
+        key,
+        Array.isArray(item) ? "array" : item === null ? "null" : typeof item,
+      ])),
     };
   }
-  return { shape: typeof value, value };
+  return { shape: typeof value };
 }
 
 async function main() {
