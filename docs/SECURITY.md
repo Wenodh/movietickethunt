@@ -12,6 +12,7 @@ MovieTickHunt is currently a small public catalogue application. It does not yet
 | API routes | Public read-only catalogue/search endpoints | Validate input and plan abuse controls |
 | Browser preferences | localStorage | Device/browser scoped; not suitable for secrets |
 | Notifications | Browser permission and local test | Not a trusted server notification channel |
+| Booking Tracker fixtures | Fictional client-side demo data | Must never be treated as inventory or booking evidence |
 | Shared cache | Public catalogue metadata | Do not place private/user-specific data in it |
 
 ## Secrets management
@@ -61,6 +62,15 @@ Do not add a paid rate-limiting product. If a legitimate free/self-hosted contro
 - Keep the Next.js image remote-host allowlist narrow.
 - Do not allow user input to choose arbitrary server-side fetch destinations.
 
+## Booking Tracker demo-data isolation
+
+- Demo fixtures are fictional and reside in the Booking Tracker client component.
+- They must not be imported by server API routes, provider adapters, Supabase seed scripts, booking state transitions or notification jobs.
+- Demo UI labels must clearly communicate that the cinema, movie, session and availability data are not real.
+- Never use demo fixtures as a fallback when a live provider is unavailable or returns an error.
+- A demo session selection may prefill a local alert form; it does not create a live monitor or authorize a notification.
+- Keep the provider registry empty until written provider permission has been reviewed and recorded.
+
 ## Release security checklist
 
 - [ ] TMDB commercial/non-commercial eligibility confirmed for the intended release.
@@ -78,12 +88,11 @@ Do not add a paid rate-limiting product. If a legitimate free/self-hosted contro
 
 - No application-level IP rate limiter is currently present in the catalogue routes.
 - No authentication or authorization layer exists for user data.
-- No formal automated test suite is currently configured.
 - No dedicated CSP policy or security-header suite has been verified.
 - No server-side push subscription store or notification sender exists.
+- Demo UI is not a substitute for end-to-end browser tests; add coverage when a free test approach is selected.
 
 Reassess this list whenever the app adds accounts, persistence, provider polling, user-generated content or remote notifications.
-
 
 ## Booking Tracker safeguards
 
