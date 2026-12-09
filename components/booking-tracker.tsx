@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { demoCities } from "@/lib/demo-data";
-import { Bell, CalendarDays, Clock3, Info, MapPin, RefreshCw, Search, Ticket, WifiOff } from "lucide-react";
+import { Bell, CalendarDays, Info, MapPin, RefreshCw, Search, Ticket, WifiOff } from "lucide-react";
 
 type ProviderStatus = { liveDataEnabled: boolean; message: string; productionPollingEnabled?: boolean };
 type Session = { id: string; time: string; format: string; language: string; availability: "DEMO_AVAILABLE" | "DEMO_LIMITED" };
