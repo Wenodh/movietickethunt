@@ -139,10 +139,20 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
       return;
     }
     try {
-      new Notification("MovieTickHunt test", {
-        body: "Notifications are enabled on this device. This is only a test—not a booking alert.",
-        tag: "movietickethunt-local-test",
-      });
+      if ("serviceWorker" in navigator) {
+        const registration = await navigator.serviceWorker.register("/sw.js");
+        await navigator.serviceWorker.ready;
+        await registration.showNotification("MovieTickHunt test", {
+          body: "Notifications are enabled on this device. This is only a test—not a booking alert.",
+          tag: "movietickethunt-local-test",
+          icon: "/icon-192.png",
+        });
+      } else {
+        new Notification("MovieTickHunt test", {
+          body: "Notifications are enabled on this device. This is only a test—not a booking alert.",
+          tag: "movietickethunt-local-test",
+        });
+      }
       setNotice("Test notification sent to this device.");
     } catch {
       setError("The browser could not display a notification. Try again from a supported browser context.");
