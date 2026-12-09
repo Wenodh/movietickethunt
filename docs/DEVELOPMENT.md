@@ -28,12 +28,13 @@ npm run dev
 Run before pushing:
 
 ```bash
+npm test
 npm run lint
 npm run typecheck
 npm run build
 ```
 
-The pull-request CI should run the same three checks. A green lint job alone does not prove that typecheck or production build succeeds.
+The pull-request CI should run the same checks. A green lint job alone does not prove that typecheck or production build succeeds.
 
 ## Code organization
 
@@ -46,6 +47,9 @@ The pull-request CI should run the same three checks. A green lint job alone doe
 | `components/movie-card.tsx` | Movie presentation |
 | `lib/movies/tmdb.ts` | Server-only TMDB integration and normalization |
 | `lib/movies/client-cache.ts` | Browser response cache and in-flight deduplication |
+| `components/booking-tracker.tsx` | Interactive Booking Tracker demo filters, fixtures and session selection |
+| `lib/providers/` | Server-only booking-provider contracts and empty-by-default registry |
+| `app/api/booking-tracker/` | Validated live-provider route contracts and status |
 | `types/index.ts` | Shared domain types |
 | `docs/` | Architecture, development, security and provider decisions |
 
@@ -98,8 +102,10 @@ Prioritize tests for:
 - Search debounce and stale-response behavior.
 - Duplicate removal across pagination pages.
 - Accessible names, keyboard interaction and loading/error announcements.
+- Booking-state transitions, stale/unknown observations and deterministic event keys.
+- Demo filters, empty states and selected-session behavior when UI tests are introduced.
 
-There is currently no test script in `package.json`; add a test runner only when the tests are introduced and keep the dependency free/open-source.
+The repository currently uses Node's built-in test runner through `npm test`; do not add a paid test service or unnecessary dependency.
 
 ## Manual BookMyShow compatibility probe
 
@@ -107,12 +113,22 @@ For local research only, the repository includes a one-request diagnostic for en
 
 ```bash
 npm run bookmyshow:check -- regions
-npm run bookmyshow:check -- cinemas --region-code=REGION_CODE --region-name=REGION_NAME
-npm run bookmyshow:check -- open-movies --region-code=REGION_CODE --region-name=REGION_NAME
-npm run bookmyshow:check -- showtimes --region-code=REGION_CODE --region-name=REGION_NAME --venue-code=VENUE_CODE --event-code=EVENT_CODE --date=YYYY-MM-DD
+npm run bookmyshow:check -- cinemas --region-code=HYD --region-name=Hyderabad
+npm run bookmyshow:check -- open-movies --region-code=HYD --region-name=Hyderabad
+npm run bookmyshow:check -- showtimes --region-code=HYD --region-name=Hyderabad --venue-code=VENUE --event-code=EVENT --date=YYYY-MM-DD
 ```
 
 The script is deliberately outside the Next.js runtime. It uses a fixed host, one request, an eight-second timeout, no retry loop and no persistence. It is not a supported provider adapter. Do not call it from a route, scheduled job or alert worker. A successful response is not authorization; production integration remains blocked pending written BookMyShow approval for the exact data and use case. See [Provider research](PROVIDER_RESEARCH.md).
+
+## Booking Tracker demo rules
+
+- Demo fixtures live in `components/booking-tracker.tsx` and are explicitly fictional.
+- Do not move fixtures into provider adapters, API responses, Supabase seeds or alert-event generation.
+- Keep demo mode visually labelled; include a clear "not live" warning.
+- A sample session can prefill the local alert form, but the alert remains a saved preference, not an active monitor.
+- Never silently fall back from a failed live provider request to demo records.
+- Keep the provider registry empty until written permission covers the intended data and use case.
+- See [Booking Tracker documentation](BOOKING_TRACKER.md).
 
 ## Pull request checklist
 
@@ -123,12 +139,13 @@ The script is deliberately outside the Next.js runtime. It uses a fixed host, on
 - [ ] Loading, empty, error and retry states are handled.
 - [ ] Cache scope, key, TTL and failure behavior are documented.
 - [ ] Accessibility and mobile layout are considered.
+- [ ] Demo fixtures are clearly labelled and cannot be mistaken for live data.
+- [ ] `npm test` passes.
 - [ ] `npm run lint` passes.
 - [ ] `npm run typecheck` passes.
 - [ ] `npm run build` passes.
 - [ ] Relevant docs and `.env.example` are updated.
 
+## Booking Tracker live integration
 
-## Booking Tracker development
-
-The provider registry in lib/providers/index.ts is intentionally empty. All five data routes return 503 until an approved adapter is added. Do not implement historical undocumented endpoints in application runtime. Apply Supabase migrations in order, including 0002_theatre_directory_metadata.sql and 0003_booking_tracker.sql. Run npm test for state-machine, date, normalization and event-key tests.
+The provider registry in `lib/providers/index.ts` is intentionally empty. All five data routes return 503 until an approved adapter is added. Do not implement historical undocumented endpoints in application runtime. Apply Supabase migrations in order, including `0002_theatre_directory_metadata.sql` and `0003_booking_tracker.sql`. Run `npm test` for state-machine, date, normalization and event-key tests.
