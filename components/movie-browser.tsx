@@ -1,19 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { BellPlus, Film, Search, SlidersHorizontal, X } from "lucide-react";
 import type { Movie, MovieSection } from "@/types";
 import { MovieCard } from "@/components/movie-card";
-
-type MovieResponse = {
-  movies: Movie[];
-  page?: number;
-  totalPages?: number;
-  totalResults?: number;
-  source?: string;
-  error?: string;
-};
+import { fetchMovieApi, type MovieApiResponse } from "@/lib/movies/client-cache";
 
 const sections: Array<{ id: MovieSection; label: string; description: string }> = [
   { id: "upcoming", label: "Upcoming", description: "Upcoming releases listed for India" },
@@ -27,6 +19,15 @@ const languages = [
   ["mr", "Marathi"], ["pa", "Punjabi"], ["gu", "Gujarati"], ["or", "Odia"],
 ] as const;
 
+const SEARCH_DEBOUNCE_MS = 400;
+const CATALOGUE_CACHE_MS = 3 * 60 * 1000;
+const SEARCH_CACHE_MS = 2 * 60 * 1000;
+
+function uniqueMovies(existing: Movie[], incoming: Movie[]) {
+  const seen = new Set(existing.map((movie) => movie.id));
+  return [...existing, ...incoming.filter((movie) => !seen.has(movie.id))];
+}
+
 export function MovieBrowser() {
   const [section, setSection] = useState<MovieSection>("upcoming");
   const [query, setQuery] = useState("");
@@ -39,113 +40,81 @@ export function MovieBrowser() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
+  const requestSequence = useRef(0);
+  const activeListKey = useRef("");
+
+  const normalizedQuery = query.trim().replace(/\s+/g, " ");
+  const isSearch = normalizedQuery.length >= 2;
+  const listKey = isSearch
+    ? `search:${normalizedQuery.toLowerCase()}`
+    : `section:${section}`;
 
   useEffect(() => {
-    const controller = new AbortController();
+    const sequence = ++requestSequence.current;
+    activeListKey.current = listKey;
+    let cancelled = false;
+
+    // A one-character query is not sent to TMDB; the selected catalogue is shown.
+    const url = isSearch
+      ? `/api/movies/search?q=${encodeURIComponent(normalizedQuery.toLowerCase())}&page=1`
+      : `/api/movies?section=${section}&page=1`;
+    const ttl = isSearch ? SEARCH_CACHE_MS : CATALOGUE_CACHE_MS;
+    const delay = isSearch ? SEARCH_DEBOUNCE_MS : 0;
+
+    setLoading(true);
+    setError("");
+    setSearched(isSearch);
+
     const timer = window.setTimeout(async () => {
-      setLoading(true);
-      setError("");
       try {
-        const response = await fetch(`/api/movies?section=${section}&page=1`, { signal: controller.signal });
-        const data = await response.json() as MovieResponse;
-        if (!response.ok) throw new Error(data.error ?? "Unable to load the movie catalogue.");
-        setMovies(data.movies);
+        const data: MovieApiResponse = await fetchMovieApi(url, ttl);
+        if (cancelled || sequence !== requestSequence.current) return;
+        setMovies(data.movies ?? []);
         setPage(data.page ?? 1);
         setTotalPages(data.totalPages ?? 1);
         setTotalResults(data.totalResults ?? data.movies.length);
-        setSearched(false);
       } catch (cause) {
-        if (cause instanceof Error && cause.name === "AbortError") return;
-        setError(cause instanceof Error ? cause.message : "Unable to load the movie catalogue.");
+        if (cancelled || sequence !== requestSequence.current) return;
+        setError(cause instanceof Error ? cause.message : "Unable to load movies.");
         setMovies([]);
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!cancelled && sequence === requestSequence.current) setLoading(false);
       }
-    }, 0);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [section]);
-
-  useEffect(() => {
-    const normalized = query.trim();
-    if (normalized.length < 2) return;
-
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      setLoading(true);
-      setError("");
-      try {
-        const response = await fetch("/api/movies/search?q=" + encodeURIComponent(normalized), { signal: controller.signal });
-        const data = await response.json() as MovieResponse;
-        if (!response.ok) throw new Error(data.error ?? "Movie search failed.");
-        setMovies(data.movies);
-        setPage(data.page ?? 1);
-        setTotalPages(data.totalPages ?? 1);
-        setTotalResults(data.totalResults ?? data.movies.length);
-        setSearched(true);
-      } catch (cause) {
-        if (cause instanceof Error && cause.name === "AbortError") return;
-        setError(cause instanceof Error ? cause.message : "Movie search failed.");
-        setMovies([]);
-        setSearched(true);
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }, 350);
+    }, delay);
 
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
-      controller.abort();
     };
-  }, [query]);
+  }, [section, normalizedQuery, isSearch, listKey]);
 
   const visibleMovies = useMemo(
     () => language === "all" ? movies : movies.filter((movie) => movie.languageCode === language),
     [language, movies],
   );
 
-  async function updateQuery(value: string) {
-    const wasSearching = query.trim().length >= 2;
-    setQuery(value);
-    if (value.trim().length < 2 && wasSearching) {
-      setSearched(false);
-      setLoading(true);
-      setError("");
-      try {
-        const response = await fetch(`/api/movies?section=${section}&page=1`);
-        const data = await response.json() as MovieResponse;
-        if (!response.ok) throw new Error(data.error ?? "Unable to load the movie catalogue.");
-        setMovies(data.movies);
-        setPage(data.page ?? 1);
-        setTotalPages(data.totalPages ?? 1);
-        setTotalResults(data.totalResults ?? data.movies.length);
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Unable to load the movie catalogue.");
-        setMovies([]);
-      } finally {
-        setLoading(false);
-      }
-    }
-  }
-
   async function loadMore() {
-    if (page >= totalPages || loadingMore) return;
+    if (page >= totalPages || loadingMore || loading) return;
+
+    const expectedListKey = listKey;
     const nextPage = page + 1;
+    const url = isSearch
+      ? `/api/movies/search?q=${encodeURIComponent(normalizedQuery.toLowerCase())}&page=${nextPage}`
+      : `/api/movies?section=${section}&page=${nextPage}`;
+
     setLoadingMore(true);
+    setError("");
     try {
-      const url = searched
-        ? "/api/movies/search?q=" + encodeURIComponent(query.trim()) + "&page=" + nextPage
-        : `/api/movies?section=${section}&page=${nextPage}`;
-      const response = await fetch(url);
-      const data = await response.json() as MovieResponse;
-      if (!response.ok) throw new Error(data.error ?? "Unable to load more movies.");
-      setMovies((current) => [...current, ...data.movies]);
+      const data = await fetchMovieApi(url, isSearch ? SEARCH_CACHE_MS : CATALOGUE_CACHE_MS);
+      if (activeListKey.current !== expectedListKey) return;
+      setMovies((current) => uniqueMovies(current, data.movies ?? []));
       setPage(data.page ?? nextPage);
       setTotalPages(data.totalPages ?? totalPages);
+      setTotalResults(data.totalResults ?? totalResults);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Unable to load more movies.");
+      if (activeListKey.current === expectedListKey) {
+        setError(cause instanceof Error ? cause.message : "Unable to load more movies.");
+      }
     } finally {
       setLoadingMore(false);
     }
@@ -154,9 +123,7 @@ export function MovieBrowser() {
   function changeSection(nextSection: MovieSection) {
     setQuery("");
     setLanguage("all");
-    setSearched(false);
     setSection(nextSection);
-    setMovies([]);
   }
 
   const activeSection = sections.find((item) => item.id === section);
@@ -181,26 +148,51 @@ export function MovieBrowser() {
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2.5">
             <Search size={16} className="muted"/>
-            <input aria-label="Search movies" value={query} onChange={(event) => void updateQuery(event.target.value)} placeholder="Search movie titles…" className="w-full bg-transparent text-sm outline-none placeholder:text-slate-500"/>
-            {query && <button type="button" onClick={() => void updateQuery("")} aria-label="Clear search"><X size={15} className="muted"/></button>}
+            <input
+              aria-label="Search movies"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search movie titles…"
+              className="w-full bg-transparent text-sm outline-none placeholder:text-slate-500"
+            />
+            {query && (
+              <button type="button" onClick={() => setQuery("")} aria-label="Clear search">
+                <X size={15} className="muted"/>
+              </button>
+            )}
           </label>
           <label className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 py-2.5 text-xs text-slate-300">
             <SlidersHorizontal size={14} className="muted"/>
             <span className="sr-only">Filter by original language</span>
-            <select aria-label="Filter by original language" value={language} onChange={(event) => setLanguage(event.target.value)} className="bg-transparent outline-none">
-              {languages.map(([value, label]) => <option key={value} value={value} className="bg-slate-900">{label}</option>)}
+            <select
+              aria-label="Filter by original language"
+              value={language}
+              onChange={(event) => setLanguage(event.target.value)}
+              className="bg-transparent outline-none"
+            >
+              {languages.map(([value, label]) => (
+                <option key={value} value={value} className="bg-slate-900">{label}</option>
+              ))}
             </select>
           </label>
           {loading && <span className="muted px-2 text-xs">Loading…</span>}
         </div>
+        {normalizedQuery.length === 1 && (
+          <p className="muted text-[11px]">Enter at least 2 characters to search.</p>
+        )}
       </div>
 
       <div className="mb-4 mt-7 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="font-semibold">{searched ? "Search results" : activeSection?.label}</h2>
-          <p className="muted mt-1 text-[10px]">{searched ? `Matching titles for “${query.trim()}”` : activeSection?.description} · TMDB metadata, not ticket availability</p>
+          <p className="muted mt-1 text-[10px]">
+            {searched ? `Matching titles for “${normalizedQuery}”` : activeSection?.description}
+            {" "}· TMDB metadata, not ticket availability
+          </p>
         </div>
-        <span className="muted text-xs">{visibleMovies.length}{language === "all" ? ` of ${totalResults.toLocaleString()} titles` : " matching titles"}</span>
+        <span className="muted text-xs">
+          {visibleMovies.length}{language === "all" ? ` of ${totalResults.toLocaleString()} titles` : " matching titles"}
+        </span>
       </div>
 
       {error ? (
@@ -215,15 +207,21 @@ export function MovieBrowser() {
       ) : (
         <div className="panel px-5 py-12 text-center">
           <Film className="mx-auto mb-3 text-slate-500" size={25}/>
-          <p className="font-medium">{loading ? "Loading movies…" : searched ? "No matching movies found" : language !== "all" ? "No titles in this language on this page" : "No movies found"}</p>
-          <p className="muted mx-auto mt-2 max-w-md text-xs leading-5">Movie metadata and release dates are supplied by TMDB. Regional release information can be incomplete and does not confirm ticket availability.</p>
-          <Link href={query ? "/alerts?movie=" + encodeURIComponent(query) : "/alerts"} className="primary-button mt-4"><BellPlus size={14}/> Create a watch alert</Link>
+          <p className="font-medium">
+            {loading ? "Loading movies…" : searched ? "No matching movies found" : language !== "all" ? "No titles in this language on this page" : "No movies found"}
+          </p>
+          <p className="muted mx-auto mt-2 max-w-md text-xs leading-5">
+            Movie metadata and release dates are supplied by TMDB. Regional release information can be incomplete and does not confirm ticket availability.
+          </p>
+          <Link href={normalizedQuery ? "/alerts?movie=" + encodeURIComponent(normalizedQuery) : "/alerts"} className="primary-button mt-4">
+            <BellPlus size={14}/> Create a watch alert
+          </Link>
         </div>
       )}
 
       {!error && page < totalPages && movies.length > 0 && (
         <div className="mt-7 text-center">
-          <button type="button" onClick={loadMore} disabled={loadingMore} className="secondary-button disabled:opacity-50">
+          <button type="button" onClick={loadMore} disabled={loadingMore || loading} className="secondary-button disabled:opacity-50">
             {loadingMore ? "Loading…" : "Load more movies"}
           </button>
         </div>

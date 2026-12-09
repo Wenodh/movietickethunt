@@ -4,6 +4,10 @@ import type { Movie, MovieSection } from "@/types";
 const TMDB_API = "https://api.themoviedb.org/3";
 const TMDB_WEB = "https://www.themoviedb.org/movie";
 
+// Deduplicates simultaneous cache misses within a warm server instance.
+// The Next.js Data Cache below is the persistent cache shared across requests.
+const inFlightTmdbRequests = new Map<string, Promise<unknown>>();
+
 type TmdbMovie = {
   id: number;
   title?: string;
@@ -35,23 +39,43 @@ function authHeaders(): HeadersInit {
   };
 }
 
-async function tmdbFetch<T>(path: string, params: Record<string, string>, revalidate: number): Promise<T> {
+async function tmdbFetch<T>(
+  path: string,
+  params: Record<string, string>,
+  revalidate: number,
+): Promise<T> {
   const url = new URL(TMDB_API + path);
   url.search = new URLSearchParams(params).toString();
+  const key = url.toString();
 
-  const response = await fetch(url, {
-    headers: authHeaders(),
-    next: { revalidate },
-    signal: AbortSignal.timeout(10000),
-  });
+  const existingRequest = inFlightTmdbRequests.get(key);
+  if (existingRequest) return existingRequest as Promise<T>;
 
-  if (!response.ok) {
-    if (response.status === 401) throw new Error("TMDB rejected the credentials. Check the API Read Access Token.");
-    if (response.status === 429) throw new Error("TMDB rate limit reached. Please try again shortly.");
-    throw new Error(`TMDB request failed with status ${response.status}.`);
+  const request = (async () => {
+    const response = await fetch(url, {
+      headers: authHeaders(),
+      cache: "force-cache",
+      next: { revalidate },
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (!response.ok) {
+      if (response.status === 401) throw new Error("TMDB rejected the credentials. Check the API Read Access Token.");
+      if (response.status === 429) throw new Error("TMDB rate limit reached. Please try again shortly.");
+      throw new Error(`TMDB request failed with status ${response.status}.`);
+    }
+
+    return response.json() as Promise<T>;
+  })();
+
+  inFlightTmdbRequests.set(key, request);
+  try {
+    return await request as T;
+  } finally {
+    if (inFlightTmdbRequests.get(key) === request) {
+      inFlightTmdbRequests.delete(key);
+    }
   }
-
-  return response.json() as Promise<T>;
 }
 
 let genreMapPromise: Promise<Map<number, string>> | undefined;
@@ -62,8 +86,13 @@ export async function getGenreMap(): Promise<Map<number, string>> {
       "/genre/movie/list",
       { language: "en-US" },
       86400,
-    ).then((response) => new Map((response.genres ?? []).map((genre) => [genre.id, genre.name])))
-      .catch(() => new Map<number, string>());
+    )
+      .then((response) => new Map((response.genres ?? []).map((genre) => [genre.id, genre.name])))
+      .catch(() => {
+        // Do not cache a transient failure forever; the next request can retry.
+        genreMapPromise = undefined;
+        return new Map<number, string>();
+      });
   }
   return genreMapPromise;
 }
@@ -121,10 +150,11 @@ export async function getMovieSection(section: MovieSection, page: number) {
 }
 
 export async function searchTmdbMovies(query: string, page: number) {
+  const normalizedQuery = query.trim().replace(/\s+/g, " ");
   const response = await tmdbFetch<TmdbListResponse>(
     "/search/movie",
     {
-      query,
+      query: normalizedQuery,
       language: "en-US",
       region: "IN",
       page: String(page),

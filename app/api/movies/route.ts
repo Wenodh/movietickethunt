@@ -17,9 +17,10 @@ export async function GET(request: NextRequest) {
 
   try {
     const result = await getMovieSection(sectionParam as MovieSection, page);
+    const maxAge = sectionParam === "popular" ? 21600 : 10800;
     return NextResponse.json(
       { ...result, section: sectionParam, source: "TMDB", fetchedAt: new Date().toISOString() },
-      { headers: { "Cache-Control": "public, s-maxage=10800, stale-while-revalidate=86400" } },
+      { headers: { "Cache-Control": `public, max-age=0, s-maxage=${maxAge}, stale-while-revalidate=86400` } },
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Movie catalogue is temporarily unavailable.";

@@ -7,6 +7,8 @@ India-focused movie discovery and booking-opening alert preferences.
 - Next.js + TypeScript application foundation.
 - TMDB-powered catalogue: upcoming, now-playing and popular movies, plus title search.
 - India-region catalogue requests, original-language filtering, pagination and movie posters.
+- Search is debounced (400 ms), requires 2+ characters, and ignores stale responses.
+- Successful client responses are reused briefly and concurrent duplicate requests are coalesced; server-side TMDB responses use Next.js Data Cache revalidation.
 - TMDB credentials are read only by server-side API routes; never add real credentials to Git.
 - Movie metadata is not proof of theatre showtimes or ticket-booking availability.
 - Alert preferences can be created, paused, resumed and deleted.

@@ -4,7 +4,8 @@ import { searchTmdbMovies } from "@/lib/movies/tmdb";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
-  const query = request.nextUrl.searchParams.get("q")?.trim() ?? "";
+  const rawQuery = request.nextUrl.searchParams.get("q") ?? "";
+  const query = rawQuery.trim().replace(/\s+/g, " ");
   if (query.length < 2 || query.length > 80) {
     return NextResponse.json({ movies: [], error: "Search must be between 2 and 80 characters." }, { status: 400 });
   }
@@ -16,7 +17,7 @@ export async function GET(request: NextRequest) {
     const result = await searchTmdbMovies(query, page);
     return NextResponse.json(
       { ...result, query, source: "TMDB", fetchedAt: new Date().toISOString() },
-      { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=86400" } },
+      { headers: { "Cache-Control": "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400" } },
     );
   } catch (error) {
     const message = error instanceof Error ? error.message : "Movie search is temporarily unavailable.";

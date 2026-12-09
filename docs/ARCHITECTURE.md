@@ -15,7 +15,11 @@
 - Catalogue endpoint: `GET /api/movies?section=upcoming|now_playing|popular&page=1`.
 - Search endpoint: `GET /api/movies/search?q=...`.
 - The server uses `TMDB_ACCESS_TOKEN` as a Bearer token. The token is never sent to the browser.
-- TMDB responses are cached at the Next.js fetch layer; genres are cached for 24 hours, search for one hour, popular lists for six hours and release lists for three hours.
+- Client search waits 400 ms after typing stops and requires at least two characters. In-flight UI results are guarded by a request sequence so older responses cannot overwrite newer search results.
+- A small bounded in-memory browser cache reuses successful catalogue pages for 3 minutes and search pages for 2 minutes; identical concurrent requests share one promise. Pagination pages are cached separately and duplicate movie IDs are not appended.
+- The server explicitly uses the Next.js Data Cache with time-based revalidation: genres 24 hours, search one hour, popular lists six hours and upcoming/now-playing lists three hours. Concurrent cache misses in a warm server instance are coalesced.
+- Transient genre lookup failures are not cached permanently; the next request can retry.
+- These in-memory maps are per browser tab/server instance. The Next.js Data Cache and CDN cache provide the cross-request caching layer; no new database or paid cache service is required.
 - The UI supports original-language filtering and pagination.
 - Poster images are loaded from TMDB's image CDN using Next.js image optimization.
 
