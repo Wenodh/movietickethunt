@@ -21,6 +21,7 @@ MovieTickHunt is an India-focused movie discovery app with local watch-alert pre
 - Alert preferences are browser-local; they do not sync across devices.
 - Browser notifications are local/test functionality, not reliable background push delivery.
 - No booking-provider polling, Telegram delivery, account system or remote alert worker is active.
+- A reviewable OpenStreetMap theatre import script and a one-shot legacy BookMyShow compatibility probe are developer tools only; neither populates or powers production.
 
 ## 🧭 Documentation
 
@@ -30,6 +31,7 @@ MovieTickHunt is an India-focused movie discovery app with local watch-alert pre
 | [Development guide](docs/DEVELOPMENT.md) | Setup, scripts, code conventions and validation |
 | [Security](docs/SECURITY.md) | Secrets, API boundaries, threat model and release checks |
 | [Provider research](docs/PROVIDER_RESEARCH.md) | TMDB licensing and authorized booking-provider criteria |
+| [Theatre data](docs/THEATRE_DATA.md) | Free OSM cinema imports, verification and provider access |
 
 ## 🧰 Technology
 
@@ -66,6 +68,18 @@ npm run typecheck
 npm run build
 ```
 
+### Manual BookMyShow compatibility probe
+
+The old community document describes historical internal endpoint names. A local one-shot diagnostic is included for compatibility research only:
+
+```bash
+npm run bookmyshow:check -- regions
+npm run bookmyshow:check -- cinemas --region-code=REGION_CODE --region-name=REGION_NAME
+npm run bookmyshow:check -- open-movies --region-code=REGION_CODE --region-name=REGION_NAME
+```
+
+It makes one request, prints a small JSON shape sample, and does not poll, persist data, create alerts or expose a public route. A response does **not** mean the endpoint is supported or that automated use is authorized. Read [Provider research](docs/PROVIDER_RESEARCH.md) before using it. Do not enable production integration without written provider approval.
+
 ## 🔐 TMDB credentials and licensing
 
 The server-side integration reads the TMDB API Read Access Token:
@@ -97,4 +111,4 @@ This policy is a project constraint for all future features and contributors. It
 
 A booking alert may be described as confirmed only when an authorized provider returns a successful, sufficiently fresh booking-status result. Catalogue metadata, release dates, cached stale responses and user-saved preferences must never be presented as proof that booking is open.
 
-See [Provider research](docs/PROVIDER_RESEARCH.md) before adding any movie or ticket provider.
+See [Provider research](docs/PROVIDER_RESEARCH.md) before adding any movie or ticket provider. For the free theatre-directory import, follow [Theatre data](docs/THEATRE_DATA.md).
