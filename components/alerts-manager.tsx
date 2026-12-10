@@ -66,7 +66,7 @@ function isValidAlert(item: unknown): item is UserAlert {
     typeof value.theatre === "string" && value.theatre.trim().length > 0 &&
     (value.scope === undefined || value.scope === "city_wide" || value.scope === "cinema_specific") &&
     ["premiere", "opening_day", "weekend", "any", "custom"].includes(value.dateMode ?? "") &&
-    (value.dateMode !== "custom" || (typeof value.customDate === "string" && /^\\d{4}-\\d{2}-\\d{2}$/.test(value.customDate))) &&
+    (value.dateMode !== "custom" || (typeof value.customDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.customDate))) &&
     ["any", "morning", "afternoon", "evening", "night"].includes(value.timePreference ?? "") &&
     ["saved", "paused"].includes(value.status ?? "") &&
     typeof value.createdAt === "string" && !Number.isNaN(Date.parse(value.createdAt));
@@ -120,7 +120,8 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
     const duplicate = alerts.some((item) =>
       item.movieTitle.toLowerCase() === title.toLowerCase() &&
       item.city === city && item.theatre.toLowerCase() === normalizedTheatre.toLowerCase() &&
-      item.dateMode === dateMode && item.customDate === (dateMode === "custom" ? customDate : undefined)
+      item.dateMode === dateMode && item.customDate === (dateMode === "custom" ? customDate : undefined) &&
+      item.timePreference === timePreference
     );
     if (duplicate) { setError("This watch alert already exists. You can resume it from your watchlist."); return; }
 
@@ -179,7 +180,11 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
         if (identities.has(identity)) return false;
         identities.add(identity);
         return true;
-      }).map((item) => ({ ...item, id: ids.has(item.id) ? crypto.randomUUID() : item.id }));
+      }).map((item) => {
+        const id = ids.has(item.id) ? crypto.randomUUID() : item.id;
+        ids.add(id);
+        return { ...item, id };
+      });
       persistAlerts([...additions, ...alerts]);
       setNotice(`Imported ${additions.length} new preference(s); ${backup.alerts.length - additions.length} duplicate(s) skipped.`);
     } catch (cause) {
