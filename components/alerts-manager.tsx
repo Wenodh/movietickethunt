@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Bell, CalendarDays, MapPin, Pause, Play, Plus, Search, Trash2 } from "lucide-react";
+import { Bell, BellRing, CalendarDays, Check, MapPin, Pause, Play, Plus, Search, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { demoCities } from "@/lib/demo-data";
 import type { AlertDateMode, AlertTimePreference, UserAlert } from "@/types";
 
-const STORAGE_KEY = "movietickhunt.alerts.v1";
-const CHANGE_EVENT = "movietickhunt:alerts";
+const STORAGE_KEY = "movietickethunt.alerts.v1";
+const CHANGE_EVENT = "movietickethunt:alerts";
 const dateLabels: Record<AlertDateMode, string> = {
   premiere: "Premiere", opening_day: "Opening day", weekend: "Opening weekend",
   any: "Any date", custom: "Specific date",
@@ -17,15 +17,10 @@ const timeLabels: Record<AlertTimePreference, string> = {
 };
 
 function getSnapshot() {
-  try {
-    return window.localStorage.getItem(STORAGE_KEY) ?? "[]";
-  } catch {
-    return "[]";
-  }
+  try { return window.localStorage.getItem(STORAGE_KEY) ?? "[]"; }
+  catch { return "[]"; }
 }
-function getServerSnapshot() {
-  return "[]";
-}
+function getServerSnapshot() { return "[]"; }
 function subscribe(callback: () => void) {
   window.addEventListener("storage", callback);
   window.addEventListener(CHANGE_EVENT, callback);
@@ -37,10 +32,23 @@ function subscribe(callback: () => void) {
 function parseAlerts(value: string): UserAlert[] {
   try {
     const parsed: unknown = JSON.parse(value);
-    return Array.isArray(parsed) ? parsed as UserAlert[] : [];
-  } catch {
-    return [];
-  }
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is UserAlert =>
+      item && typeof item === "object" &&
+      typeof item.id === "string" &&
+      typeof item.movieTitle === "string" &&
+      typeof item.city === "string" &&
+      typeof item.theatre === "string" &&
+      ["premiere", "opening_day", "weekend", "any", "custom"].includes(item.dateMode) &&
+      ["any", "morning", "afternoon", "evening", "night"].includes(item.timePreference) &&
+      ["saved", "paused"].includes(item.status)
+    );
+  } catch { return []; }
+}
+function localDateString() {
+  const date = new Date();
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 10);
 }
 
 export function AlertsManager({ initialMovie }: { initialMovie: string }) {
@@ -54,33 +62,48 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
   const [customDate, setCustomDate] = useState("");
   const [timePreference, setTimePreference] = useState<AlertTimePreference>("any");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | "saved" | "paused">("all");
   const activeCount = alerts.filter((item) => item.status === "saved").length;
+  const visibleAlerts = alerts.filter((item) => {
+    const matchesStatus = filter === "all" || item.status === filter;
+    const matchesQuery = `${item.movieTitle} ${item.city} ${item.theatre}`.toLowerCase().includes(query.trim().toLowerCase());
+    return matchesStatus && matchesQuery;
+  });
 
   function persistAlerts(next: UserAlert[]) {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       window.dispatchEvent(new Event(CHANGE_EVENT));
       setError("");
+      setNotice("Your watchlist has been updated on this device.");
     } catch {
       setError("Browser storage is unavailable. Your changes could not be saved.");
+      setNotice("");
     }
   }
 
   function createAlert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const title = movie.trim();
-    if (!title) return;
+    const title = movie.trim().replace(/\s+/g, " ");
+    if (title.length < 2) { setError("Enter a movie title with at least 2 characters."); return; }
     if (scope === "cinema_specific" && !theatre.trim()) {
-      setError("Enter a cinema for a cinema-specific alert.");
-      return;
+      setError("Enter a cinema for a cinema-specific alert."); return;
     }
-    if (dateMode === "custom" && !customDate) {
-      setError("Choose a date for a specific-date alert.");
-      return;
+    if (dateMode === "custom" && (!customDate || customDate < localDateString())) {
+      setError("Choose today or a future date."); return;
     }
+    const normalizedTheatre = scope === "city_wide" ? "All cinemas" : theatre.trim();
+    const duplicate = alerts.some((item) =>
+      item.movieTitle.toLowerCase() === title.toLowerCase() &&
+      item.city === city && item.theatre.toLowerCase() === normalizedTheatre.toLowerCase() &&
+      item.dateMode === dateMode && item.customDate === (dateMode === "custom" ? customDate : undefined)
+    );
+    if (duplicate) { setError("This watch alert already exists. You can resume it from your watchlist."); return; }
+
     const alert: UserAlert = {
-      id: crypto.randomUUID(), movieTitle: title, city,
-      theatre: scope === "city_wide" ? "All cinemas" : theatre.trim(), scope, dateMode,
+      id: crypto.randomUUID(), movieTitle: title, city, theatre: normalizedTheatre, scope, dateMode,
       ...(dateMode === "custom" ? { customDate } : {}),
       timePreference, status: "saved", createdAt: new Date().toISOString(),
     };
@@ -99,6 +122,42 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
     persistAlerts(alerts.filter((item) => item.id !== id));
   }
 
+  async function testNotification() {
+    setError("");
+    setNotice("");
+    if (!("Notification" in window)) {
+      setError("This browser does not support notifications. Your saved watchlist still works.");
+      return;
+    }
+    let permission = Notification.permission;
+    if (permission === "default") {
+      try { permission = await Notification.requestPermission(); }
+      catch { setError("The browser could not request notification permission."); return; }
+    }
+    if (permission !== "granted") {
+      setError("Notifications are blocked. Allow them in your browser or device settings, then try again.");
+      return;
+    }
+    try {
+      if ("serviceWorker" in navigator) {
+        const registration = await navigator.serviceWorker.register("/sw.js");
+        await navigator.serviceWorker.ready;
+        await registration.showNotification("MovieTickHunt test", {
+          body: "Notifications are enabled on this device. This is only a test—not a booking alert.",
+          tag: "movietickethunt-local-test",
+        });
+      } else {
+        new Notification("MovieTickHunt test", {
+          body: "Notifications are enabled on this device. This is only a test—not a booking alert.",
+          tag: "movietickethunt-local-test",
+        });
+      }
+      setNotice("Test notification sent to this device.");
+    } catch {
+      setError("The browser could not display a notification. Try again from a supported browser context.");
+    }
+  }
+
   return (
     <AppShell>
       <main className="content-wrap">
@@ -106,45 +165,59 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
           <div>
             <p className="eyebrow mb-2">Stay ahead of the rush</p>
             <h1 className="text-3xl font-bold">My alerts</h1>
-            <p className="muted mt-2 text-sm">Save the movies, cities and theatres you want to track.</p>
+            <p className="muted mt-2 max-w-xl text-sm">Build a personal watchlist for movies, cities and cinemas. Your list is saved in this browser.</p>
           </div>
-          <span className="rounded-full border border-sky-300/20 bg-sky-300/10 px-3 py-1.5 text-[10px] text-sky-200">
-            {activeCount} saved · {alerts.length - activeCount} paused
-          </span>
+          <div className="rounded-xl border border-lime-300/20 bg-lime-300/[.06] px-4 py-2">
+            <p className="text-xl font-bold text-lime-200">{activeCount}<span className="muted ml-1 text-xs font-normal">active preferences</span></p>
+            <p className="muted text-[10px]">{alerts.length - activeCount} paused · {alerts.length} total</p>
+          </div>
         </div>
-        <div className="mt-7 grid gap-5 lg:grid-cols-[.9fr_1.1fr]">
+
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className="stat-card"><BellRing size={18} className="mb-2 text-lime-300"/><p className="text-lg font-bold">{activeCount}</p><p className="muted text-[11px]">Saved and active</p></div>
+          <div className="stat-card"><Pause size={18} className="mb-2 text-amber-300"/><p className="text-lg font-bold">{alerts.length - activeCount}</p><p className="muted text-[11px]">Paused preferences</p></div>
+          <div className="stat-card col-span-2 sm:col-span-1"><Bell size={18} className="mb-2 text-sky-300"/><p className="text-lg font-bold">On-device</p><p className="muted text-[11px]">No account or cloud sync</p></div>
+        </div>
+
+        <div className="mt-5 grid items-start gap-5 lg:grid-cols-[.9fr_1.1fr]">
           <form onSubmit={createAlert} className="panel h-fit p-5">
-            <div className="mb-5 flex items-center gap-2">
-              <span className="brand-mark h-8 w-8"><Plus size={17}/></span>
-              <div><h2 className="font-semibold">Create a watch alert</h2><p className="muted text-[11px]">Your preferences stay in this browser</p></div>
+            <div className="mb-5 flex items-center gap-3">
+              <span className="brand-mark h-9 w-9"><Plus size={18}/></span>
+              <div><h2 className="font-semibold">Create a watch alert</h2><p className="muted text-[11px]">Save what you want to keep an eye on</p></div>
             </div>
             <label className="mb-4 block">
               <span className="mb-2 block text-xs font-medium text-slate-300">Movie name</span>
-              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3">
+              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3 focus-within:border-lime-300/50">
                 <Search size={15} className="muted"/>
-                <input required maxLength={120} value={movie} onChange={(event) => setMovie(event.target.value)} placeholder="Enter the exact movie title" className="w-full bg-transparent py-3 text-sm outline-none"/>
+                <input required minLength={2} maxLength={120} value={movie} onChange={(event) => setMovie(event.target.value)} placeholder="e.g. Pushpa 3" className="w-full bg-transparent py-3 text-sm outline-none"/>
               </div>
             </label>
             <label className="mb-4 block">
               <span className="mb-2 block text-xs font-medium text-slate-300">City</span>
-              <select value={city} onChange={(event) => setCity(event.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0b101b] px-3 py-3 text-sm outline-none">
+              <select value={city} onChange={(event) => setCity(event.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0b101b] px-3 py-3 text-sm outline-none focus:border-lime-300/50">
                 {demoCities.map((item) => <option key={item}>{item}</option>)}
               </select>
             </label>
-            <label className="mb-4 block">
-              <span className="mb-2 block text-xs font-medium text-slate-300">Alert coverage</span>
-              <select value={scope} onChange={(event) => setScope(event.target.value as "city_wide" | "cinema_specific")} className="w-full rounded-xl border border-white/10 bg-[#0b101b] px-3 py-3 text-sm outline-none">
-                <option value="city_wide">City-wide · all cinemas</option>
-                <option value="cinema_specific">Selected cinema only</option>
-              </select>
-            </label>
-            <label className="mb-4 block">
-              <span className="mb-2 block text-xs font-medium text-slate-300">{scope === "city_wide" ? "Cinema (optional)" : "Cinema name"}</span>
-              <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3">
-                <MapPin size={15} className="muted"/>
-                <input maxLength={120} value={theatre} onChange={(event) => setTheatre(event.target.value)} placeholder="Any theatre" className="w-full bg-transparent py-3 text-sm outline-none"/>
+            <fieldset className="mb-4">
+              <legend className="mb-2 text-xs font-medium text-slate-300">Where should we look?</legend>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setScope("city_wide")} className={`rounded-xl border p-3 text-left text-xs transition ${scope === "city_wide" ? "border-lime-300/50 bg-lime-300/10 text-lime-100" : "border-white/10 bg-black/10 text-slate-300"}`}>
+                  <MapPin size={15} className="mb-2"/> <span className="block font-semibold">Entire city</span><span className="muted mt-1 block text-[10px]">Any cinema in {city}</span>
+                </button>
+                <button type="button" onClick={() => setScope("cinema_specific")} className={`rounded-xl border p-3 text-left text-xs transition ${scope === "cinema_specific" ? "border-lime-300/50 bg-lime-300/10 text-lime-100" : "border-white/10 bg-black/10 text-slate-300"}`}>
+                  <TicketIcon/> <span className="block font-semibold">One cinema</span><span className="muted mt-1 block text-[10px]">Only your chosen venue</span>
+                </button>
               </div>
-            </label>
+            </fieldset>
+            {scope === "cinema_specific" && (
+              <label className="mb-4 block">
+                <span className="mb-2 block text-xs font-medium text-slate-300">Cinema name</span>
+                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3">
+                  <MapPin size={15} className="muted"/>
+                  <input required maxLength={120} value={theatre} onChange={(event) => setTheatre(event.target.value)} placeholder="Enter cinema name" className="w-full bg-transparent py-3 text-sm outline-none"/>
+                </div>
+              </label>
+            )}
             <div className="mb-4 grid grid-cols-2 gap-3">
               <label>
                 <span className="mb-2 block text-xs font-medium text-slate-300">Date preference</span>
@@ -162,32 +235,44 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
             {dateMode === "custom" && (
               <label className="mb-4 block">
                 <span className="mb-2 block text-xs font-medium text-slate-300">Target date</span>
-                <input required type="date" min={new Date().toISOString().slice(0, 10)} value={customDate} onChange={(event) => setCustomDate(event.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0b101b] px-3 py-3 text-sm outline-none"/>
+                <input required type="date" min={localDateString()} value={customDate} onChange={(event) => setCustomDate(event.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0b101b] px-3 py-3 text-sm outline-none"/>
               </label>
             )}
-            <button type="submit" className="primary-button w-full"><Bell size={15}/> Save alert</button>
-            {error && <p role="alert" className="mt-3 text-xs text-amber-200">{error}</p>}
-            <p className="muted mt-3 text-center text-[10px]">Saved locally only. Live ticket monitoring and notifications are not connected yet.</p>
+            <button type="submit" className="primary-button w-full"><Bell size={15}/> Save watchlist preference</button>
+            {error && <p role="alert" className="mt-3 rounded-lg border border-rose-300/20 bg-rose-300/[.06] p-3 text-xs text-rose-200">{error}</p>}
+            {notice && <p role="status" className="mt-3 flex items-start gap-2 text-xs text-lime-200"><Check size={14} className="mt-0.5 shrink-0"/>{notice}</p>}
+            <p className="muted mt-3 text-center text-[10px] leading-5">This saves a preference only. It does not start ticket monitoring or guarantee an alert.</p>
           </form>
+
           <section className="panel p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <div><h2 className="font-semibold">Your watchlist</h2><p className="muted mt-1 text-[11px]">Stored on this device</p></div>
-              <Bell size={17} className="text-lime-300"/>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div><h2 className="font-semibold">Your watchlist</h2><p className="muted mt-1 text-[11px]">Manage preferences saved on this device</p></div>
+              <button type="button" onClick={testNotification} className="secondary-button !px-3 !py-2 text-[11px]"><BellRing size={13}/> Test notification</button>
             </div>
-            {alerts.length === 0 ? (
+            <div className="mb-4 flex flex-col gap-2 sm:flex-row">
+              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3">
+                <Search size={14} className="muted"/>
+                <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search movie, city or cinema" aria-label="Search saved alerts" className="w-full bg-transparent py-2.5 text-xs outline-none"/>
+              </div>
+              <div className="flex rounded-xl border border-white/10 p-1" aria-label="Filter alerts">
+                {(["all", "saved", "paused"] as const).map((value) => <button key={value} type="button" onClick={() => setFilter(value)} aria-pressed={filter === value} className={`rounded-lg px-3 py-1.5 text-[10px] capitalize ${filter === value ? "bg-lime-300/15 text-lime-200" : "text-slate-400"}`}>{value}</button>)}
+              </div>
+            </div>
+
+            {visibleAlerts.length === 0 ? (
               <div className="rounded-xl border border-dashed border-white/10 px-4 py-12 text-center">
-                <CalendarDays className="mx-auto mb-3 text-slate-500" size={24}/>
-                <p className="text-sm font-medium">No saved alerts yet</p>
-                <p className="muted mt-2 text-xs">Create your first watch alert using the form.</p>
+                <CalendarDays className="mx-auto mb-3 text-slate-500" size={25}/>
+                <p className="text-sm font-medium">{alerts.length === 0 ? "Your watchlist is empty" : "No matching preferences"}</p>
+                <p className="muted mx-auto mt-2 max-w-xs text-xs">{alerts.length === 0 ? "Create a watchlist preference to keep your movie plans together." : "Try another search or switch the status filter."}</p>
               </div>
             ) : (
               <div className="space-y-3">
-                {alerts.map((alert) => (
-                  <article key={alert.id} className="rounded-xl border border-white/[.08] bg-white/[.025] p-4">
+                {visibleAlerts.map((alert) => (
+                  <article key={alert.id} className="rounded-xl border border-white/[.08] bg-white/[.025] p-4 transition hover:border-white/20">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <h3 className="break-words text-sm font-semibold">{alert.movieTitle}</h3>
-                        <p className="muted mt-1 text-[11px]">{alert.city} · {alert.scope === "cinema_specific" ? alert.theatre : alert.scope === "city_wide" ? "All cinemas" : alert.theatre}</p>
+                        <p className="muted mt-1 flex items-center gap-1 text-[11px]"><MapPin size={11}/>{alert.city} · {alert.scope === "cinema_specific" ? alert.theatre : "All cinemas"}</p>
                       </div>
                       <span className={`shrink-0 rounded-full px-2 py-1 text-[9px] ${alert.status === "saved" ? "bg-lime-300/10 text-lime-200" : "bg-white/10 text-slate-300"}`}>{alert.status === "saved" ? "Saved" : "Paused"}</span>
                     </div>
@@ -196,22 +281,30 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
                       <span>{timeLabels[alert.timePreference]}</span>
                     </div>
                     <div className="mt-3 flex justify-end gap-2 border-t border-white/[.07] pt-3">
-                      <button type="button" onClick={() => toggleAlert(alert.id)} className="secondary-button !px-3 !py-2 text-[10px]" aria-label={alert.status === "saved" ? "Pause alert" : "Resume alert"}>
+                      <button type="button" onClick={() => toggleAlert(alert.id)} className="secondary-button !px-3 !py-2 text-[10px]" aria-label={alert.status === "saved" ? "Pause preference" : "Resume preference"}>
                         {alert.status === "saved" ? <Pause size={12}/> : <Play size={12}/>} {alert.status === "saved" ? "Pause" : "Resume"}
                       </button>
-                      <button type="button" onClick={() => deleteAlert(alert.id)} className="secondary-button !px-3 !py-2 text-[10px] text-rose-200" aria-label="Delete alert"><Trash2 size={12}/> Delete</button>
+                      <button type="button" onClick={() => deleteAlert(alert.id)} className="secondary-button !px-3 !py-2 text-[10px] text-rose-200" aria-label={`Delete ${alert.movieTitle} preference`}><Trash2 size={12}/> Delete</button>
                     </div>
                   </article>
                 ))}
               </div>
             )}
             <div className="mt-5 rounded-xl border border-sky-300/10 bg-sky-300/[.04] p-3">
-              <p className="text-xs font-semibold text-sky-200">Monitoring status</p>
-              <p className="muted mt-1 text-[11px] leading-5">These are saved preferences, not active monitors. Booking-provider access must be approved before automated checks can run.</p>
+              <p className="text-xs font-semibold text-sky-200">What works today?</p>
+              <ul className="muted mt-2 space-y-1 text-[11px] leading-5">
+                <li>✓ Save, search, pause, resume and delete your preferences.</li>
+                <li>✓ Test whether this browser can show a notification.</li>
+                <li>○ Automatic booking checks and real booking alerts are not connected yet.</li>
+              </ul>
             </div>
           </section>
         </div>
       </main>
     </AppShell>
   );
+}
+
+function TicketIcon() {
+  return <span className="mb-2 block text-lime-300"><MapPin size={15}/></span>;
 }
