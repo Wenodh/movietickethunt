@@ -32,4 +32,7 @@ export type UserAlert = {
   timePreference: AlertTimePreference;
   status: "saved" | "paused";
   createdAt: string;
+  cityId?: string;
+  theatreIds?: string[];
+  cloudSynced?: boolean;
 };
