@@ -57,13 +57,7 @@ export function CinemaDirectory() {
   }, []);
 
   useEffect(() => {
-    if (!citySlug) {
-      setTheatres([]);
-      setTotal(null);
-      setHasMore(false);
-      setPage(1);
-      return;
-    }
+    if (!citySlug) return;
 
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
