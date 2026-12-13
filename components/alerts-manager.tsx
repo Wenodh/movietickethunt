@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore, type FormEvent } from "react";
-import { Bell, BellRing, CalendarDays, Check, MapPin, Pause, Play, Plus, Search, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
+import { Bell, BellRing, CalendarDays, Check, Download, MapPin, Pause, Play, Plus, Search, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { demoCities } from "@/lib/demo-data";
 import type { AlertDateMode, AlertTimePreference, UserAlert } from "@/types";
@@ -51,6 +51,27 @@ function localDateString() {
   return local.toISOString().slice(0, 10);
 }
 
+
+const BACKUP_FORMAT = "movietickethunt-watchlist";
+const BACKUP_VERSION = 1;
+function alertIdentity(item: UserAlert) {
+  return [item.movieTitle.trim().toLowerCase(), item.city.trim().toLowerCase(), item.theatre.trim().toLowerCase(), item.dateMode, item.customDate ?? "", item.timePreference].join("|");
+}
+function isValidAlert(item: unknown): item is UserAlert {
+  if (!item || typeof item !== "object") return false;
+  const value = item as Partial<UserAlert>;
+  return typeof value.id === "string" && value.id.length > 0 &&
+    typeof value.movieTitle === "string" && value.movieTitle.trim().length >= 2 && value.movieTitle.length <= 120 &&
+    typeof value.city === "string" && value.city.trim().length > 0 &&
+    typeof value.theatre === "string" && value.theatre.trim().length > 0 &&
+    (value.scope === undefined || value.scope === "city_wide" || value.scope === "cinema_specific") &&
+    ["premiere", "opening_day", "weekend", "any", "custom"].includes(value.dateMode ?? "") &&
+    (value.dateMode !== "custom" || (typeof value.customDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.customDate))) &&
+    ["any", "morning", "afternoon", "evening", "night"].includes(value.timePreference ?? "") &&
+    ["saved", "paused"].includes(value.status ?? "") &&
+    typeof value.createdAt === "string" && !Number.isNaN(Date.parse(value.createdAt));
+}
+
 export function AlertsManager({ initialMovie }: { initialMovie: string }) {
   const alertsJson = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const alerts = useMemo(() => parseAlerts(alertsJson), [alertsJson]);
@@ -65,6 +86,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "saved" | "paused">("all");
+  const importInputRef = useRef<HTMLInputElement>(null);
   const activeCount = alerts.filter((item) => item.status === "saved").length;
   const visibleAlerts = alerts.filter((item) => {
     const matchesStatus = filter === "all" || item.status === filter;
@@ -98,7 +120,8 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
     const duplicate = alerts.some((item) =>
       item.movieTitle.toLowerCase() === title.toLowerCase() &&
       item.city === city && item.theatre.toLowerCase() === normalizedTheatre.toLowerCase() &&
-      item.dateMode === dateMode && item.customDate === (dateMode === "custom" ? customDate : undefined)
+      item.dateMode === dateMode && item.customDate === (dateMode === "custom" ? customDate : undefined) &&
+      item.timePreference === timePreference
     );
     if (duplicate) { setError("This watch alert already exists. You can resume it from your watchlist."); return; }
 
@@ -120,6 +143,54 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
   }
   function deleteAlert(id: string) {
     persistAlerts(alerts.filter((item) => item.id !== id));
+  }
+
+
+  function exportWatchlist() {
+    const backup = { format: BACKUP_FORMAT, version: BACKUP_VERSION, exportedAt: new Date().toISOString(), alerts };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `movietickethunt-watchlist-${localDateString()}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setError("");
+    setNotice(`Backup exported with ${alerts.length} preference(s).`);
+  }
+
+  async function importWatchlist(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    if (file.size > 1024 * 1024) { setError("Backup file is too large (maximum 1 MB)."); return; }
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      if (!parsed || typeof parsed !== "object") throw new Error("Invalid backup.");
+      const backup = parsed as { format?: unknown; version?: unknown; alerts?: unknown };
+      if (backup.format !== BACKUP_FORMAT || backup.version !== BACKUP_VERSION || !Array.isArray(backup.alerts)) {
+        throw new Error("This is not a supported MovieTickHunt watchlist backup.");
+      }
+      if (backup.alerts.length > 500) throw new Error("Backup contains too many preferences (maximum 500).");
+      if (!backup.alerts.every(isValidAlert)) throw new Error("Backup contains invalid or unsupported preference data. Nothing was imported.");
+      const identities = new Set(alerts.map(alertIdentity));
+      const ids = new Set(alerts.map((item) => item.id));
+      const additions = (backup.alerts as UserAlert[]).filter((item) => {
+        const identity = alertIdentity(item);
+        if (identities.has(identity)) return false;
+        identities.add(identity);
+        return true;
+      }).map((item) => {
+        const id = ids.has(item.id) ? crypto.randomUUID() : item.id;
+        ids.add(id);
+        return { ...item, id };
+      });
+      persistAlerts([...additions, ...alerts]);
+      setNotice(`Imported ${additions.length} new preference(s); ${backup.alerts.length - additions.length} duplicate(s) skipped.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not read this backup file.");
+      setNotice("");
+    }
   }
 
   async function testNotification() {
@@ -247,7 +318,11 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
           <section className="panel p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div><h2 className="font-semibold">Your watchlist</h2><p className="muted mt-1 text-[11px]">Manage preferences saved on this device</p></div>
-              <button type="button" onClick={testNotification} className="secondary-button !px-3 !py-2 text-[11px]"><BellRing size={13}/> Test notification</button>
+              <div className="flex flex-wrap gap-2">
+                <input ref={importInputRef} type="file" accept="application/json,.json" onChange={importWatchlist} className="hidden" aria-label="Import watchlist backup"/>
+                <button type="button" onClick={exportWatchlist} className="secondary-button !px-3 !py-2 text-[11px]" disabled={alerts.length === 0}><Download size={13}/> Export</button>
+                <button type="button" onClick={() => importInputRef.current?.click()} className="secondary-button !px-3 !py-2 text-[11px]"><Upload size={13}/> Import</button>
+                <button type="button" onClick={testNotification} className="secondary-button !px-3 !py-2 text-[11px]"><BellRing size={13}/> Test notification</button>
             </div>
             <div className="mb-4 flex flex-col gap-2 sm:flex-row">
               <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3">

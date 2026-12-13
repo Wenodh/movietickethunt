@@ -21,7 +21,7 @@ These concepts must remain separate. A saved preference is not an active monitor
 | Search debounce and duplicate-request coalescing | Implemented | Browser |
 | Catalogue/search response caching | Implemented | Browser + Next.js + CDN |
 | Saved alert preferences, search and status filters | Implemented locally | Browser localStorage |
-| Pause/resume/delete and duplicate validation | Implemented locally | Browser localStorage |
+| Pause/resume/delete and duplicate validation | Implemented locally | Browser localStorage |\n| Watchlist JSON export/import | Implemented locally; validated merge | Browser file APIs + localStorage |
 | Local notification permission + test | Implemented; foreground test only | Browser Notification API |
 | Theatre POI import | Developer-run, reviewable seed only | OpenStreetMap / Overpass |
 | Legacy BookMyShow compatibility probe | Developer-run, one-shot diagnostic only | Historical community endpoint notes |

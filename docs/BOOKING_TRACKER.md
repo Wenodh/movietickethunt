@@ -14,7 +14,7 @@ The Alerts page is a device-local watchlist manager. It supports:
 - Pause, resume and delete preferences.
 - Request browser notification permission and send a clearly labelled local test notification.
 
-Preferences are stored under `movietickethunt.alerts.v1` in browser localStorage. They are limited to that browser profile/device. Clearing site data, using another browser or switching devices will not carry the list over. There is no account or cloud sync.
+Preferences are stored under `movietickethunt.alerts.v1` in browser localStorage. They are limited to that browser profile/device. Clearing site data, using another browser or switching devices will not carry the list over. There is no account or cloud sync. Users can manually transfer a JSON backup between devices; the file should be treated as personal data and stored safely.
 
 ## Notification test versus booking alert
 
@@ -28,7 +28,7 @@ A saved preference is **not** an active monitor. The app currently has no approv
 - Stored values are validated before rendering; malformed records are ignored.
 - Duplicate checks are based on normalized movie title, city, coverage, date mode and custom date.
 - The app does not store credentials or sensitive user data in alert records.
-- The test notification is local and uses a stable notification tag to avoid stacking duplicate test messages.
+- The test notification is local and uses a stable notification tag to avoid stacking duplicate test messages.\n- Backup files use the `movietickethunt-watchlist` format, version `1`; imports are capped at 1 MB and 500 records. Duplicate preferences are skipped during merge. Import never replaces or deletes existing entries.
 
 ## Next production gates
 
@@ -36,6 +36,6 @@ A saved preference is **not** an active monitor. The app currently has no approv
 2. Implement a provider adapter and a durable monitor/event pipeline.
 3. Add a service worker, VAPID key management and durable push-subscription storage.
 4. Decide whether accounts and cross-device sync are needed.
-5. Validate free-tier quotas, commercial-use rights and operating limits before enabling infrastructure.
+5. Validate free-tier quotas, commercial-use rights and operating limits before enabling infrastructure.\n6. Consider optional encrypted backup only if a genuinely free, secure and supportable solution becomes available; do not upload watchlists to an unapproved third party.
 
 Until those gates are complete, keep the feature labelled as a local watchlist and notification test.
