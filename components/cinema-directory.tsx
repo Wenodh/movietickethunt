@@ -42,13 +42,13 @@ export function CinemaDirectory() {
   const [configured, setConfigured] = useState(true);
   const requestVersion = useRef(0);
 
-  function resetDirectoryResults() {
+  function resetDirectoryResults(shouldLoad = Boolean(citySlug)) {
     requestVersion.current += 1;
     setTheatres([]);
     setTotal(null);
     setHasMore(false);
     setPage(1);
-    setLoading(false);
+    setLoading(shouldLoad);
     setLoadingMore(false);
     setError("");
   }
@@ -73,8 +73,6 @@ export function CinemaDirectory() {
     if (!citySlug) return;
 
     const controller = new AbortController();
-    setLoading(true);
-    setError("");
     const timer = window.setTimeout(async () => {
       try {
         const params = new URLSearchParams({
@@ -162,7 +160,7 @@ export function CinemaDirectory() {
           <select
             value={citySlug}
             onChange={(event) => {
-              resetDirectoryResults();
+              resetDirectoryResults(Boolean(event.target.value));
               setCitySlug(event.target.value);
             }}
             className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-3 text-sm outline-none focus:border-lime-300"
