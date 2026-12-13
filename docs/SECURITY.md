@@ -97,3 +97,14 @@ Reassess this list whenever the app adds accounts, persistence, provider polling
 ## Booking Tracker safeguards
 
 The provider registry is empty by default. Booking routes validate required query fields, return generic errors and use Cache-Control: no-store. Provider inventory and mapping tables have RLS enabled without client policies. Provider codes are untrusted external identifiers. QUICKBOOK feed presence is not cinema-level proof; require fresh showtime verification. Failed or stale checks must never become NOT_DETECTED. Deterministic unique event keys prevent duplicate booking events. No scheduled polling, push sender, SMS, Telegram or email delivery is enabled. The manual legacy probe remains a local one-shot diagnostic only.
+
+
+## Anonymous cloud watchlist safeguards
+
+Cloud watchlist access is intended to use Supabase anonymous Auth. Anonymous Auth users use the `authenticated` Postgres role, not `anon`; every alert row is still restricted by the existing owner RLS policies using `auth.uid()`. Do not broaden the `anon` role or expose service-role credentials.
+
+- Enable Anonymous Sign-Ins in Supabase Auth settings before testing the client flow.
+- Anonymous sessions are device/browser scoped. Signing out or clearing site data can make the cloud records unrecoverable; retain export/restore and explain this limitation in the UI.
+- Review every existing `authenticated` policy before enabling anonymous sign-ins. MovieTickHunt's authenticated access is limited to the user's own profile/alerts and enabled public directory records.
+- Anonymous sign-up endpoints can be abused. Supabase applies a default anonymous sign-in rate limit; review CAPTCHA/abuse controls before broad public launch. Do not add a paid CAPTCHA or rate-limiting dependency under the free-only constraint.
+- Cloud preference writes are not booking checks. Do not send alerts until the provider observation is fresh and verified.
