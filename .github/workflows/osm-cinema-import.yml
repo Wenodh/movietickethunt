@@ -24,6 +24,8 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Generate reviewable OSM SQL
+        env:
+          OVERPASS_URL: https://overpass.kumi.systems/api/interpreter
         run: npm run cinemas:import -- --city Hyderabad --state Telangana --bbox 17.20,78.20,17.60,78.70
 
       - name: Upload SQL seed for maintainer review
