@@ -45,8 +45,25 @@ function errorResponse(cause: unknown) {
   if (cause instanceof ApiRequestError && cause.status === 401) {
     return jsonResponse({ error: "Your watchlist session has expired. Refresh the page to start a new session." }, { status: 401 });
   }
+  if (cause instanceof ApiRequestError && cause.status >= 400 && cause.status < 500) {
+    return jsonResponse({ error: cause.message }, { status: cause.status });
+  }
   console.error("Cloud watchlist API request failed.");
   return jsonResponse({ error: "Could not access your cloud watchlist. Please try again." }, { status: 503 });
+}
+
+async function readJsonBody(request: NextRequest): Promise<Record<string, unknown>> {
+  const raw = await request.text();
+  if (raw.length > 8192) throw new ApiRequestError("Request body is too large.", 413);
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("Invalid object.");
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    throw new ApiRequestError("Invalid JSON request body.", 400);
+  }
 }
 
 async function requireSession(request: NextRequest) {
@@ -123,7 +140,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const session = await requireSession(request);
-    const body = await request.json() as Record<string, unknown>;
+    const body = await readJsonBody(request);
     const movieTitle = typeof body.movieTitle === "string" ? body.movieTitle.trim() : "";
     const cityId = typeof body.cityId === "string" ? body.cityId : "";
     const scope = body.scope;
