@@ -121,7 +121,7 @@ export async function GET(request: Request) {
     const { data: cities } = await readTable<City>(
       config.restUrl,
       config.apiKey,
-      "cities",
+      "mth_cities",
       cityParams,
     );
 
@@ -164,7 +164,7 @@ export async function GET(request: Request) {
     const { data: theatres, contentRange } = await readTable<Theatre>(
       config.restUrl,
       config.apiKey,
-      "theatres",
+      "mth_theatres",
       theatreParams,
       { from, to: from + PAGE_SIZE - 1 },
     );
