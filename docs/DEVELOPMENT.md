@@ -42,6 +42,9 @@ The pull-request CI should run the same checks. A green lint job alone does not 
 | --- | --- |
 | `app/api/movies/route.ts` | Validate and serve catalogue requests |
 | `app/api/movies/search/route.ts` | Validate and serve search requests |
+| `app/api/cinemas/route.ts` | Read-only, paginated Supabase cinema directory API |
+| `components/cinema-directory.tsx` | City selection, cinema search, verification filter and map links |
+| `app/cinemas/page.tsx` | Cinema directory page composition and metadata |
 | `app/movies/page.tsx` | Server-rendered page composition and metadata |
 | `components/movie-browser.tsx` | Client-side search, filters, pagination and UI states |
 | `components/movie-card.tsx` | Movie presentation |
