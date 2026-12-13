@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 type AlertRow = {
   id: string;
   movie_title: string;
-  city_id: string;
+  city_id: string | null;
   alert_scope: "city_wide" | "cinema_specific";
   date_mode: "premiere" | "opening_day" | "weekend" | "custom" | "any";
   custom_date: string | null;
@@ -87,11 +87,13 @@ export async function GET(request: NextRequest) {
     if (rows.length === 0) return jsonResponse({ alerts: [] });
 
     const alertIds = rows.map((row) => row.id);
-    const cityIds = [...new Set(rows.map((row) => row.city_id))];
+    const cityIds = [...new Set(rows.map((row) => row.city_id).filter((id): id is string => Boolean(id)))];
     const [cities, mappings] = await Promise.all([
-      supabaseAdminRequest<CityRow[]>(
-        `mth_cities?select=id,name&id=${inFilter(cityIds)}`,
-      ),
+      cityIds.length
+        ? supabaseAdminRequest<CityRow[]>(
+            `mth_cities?select=id,name&id=${inFilter(cityIds)}`,
+          )
+        : Promise.resolve([]),
       supabaseAdminRequest<MappingRow[]>(
         `mth_alert_theatres?select=alert_id,theatre_id&alert_id=${inFilter(alertIds)}`,
       ),
