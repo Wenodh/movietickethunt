@@ -1,0 +1,46 @@
+-- Hyderabad cinema candidates sourced from Mapcarta pages that identify each
+-- feature as an OpenStreetMap amenity=cinema node.
+-- OSM attribution: © OpenStreetMap contributors.
+-- Licence: Open Database License (ODbL).
+-- This is an initial, non-exhaustive candidate list, not a complete Overpass extract.
+-- Every row starts as needs_review. Confirm each object and operating status before
+-- marking it verified. No cinema booking/showtime data is implied.
+--
+-- Source references for this candidate list:
+-- https://mapcarta.com/N10789496134
+-- https://mapcarta.com/N10789422583
+-- https://mapcarta.com/N582824405
+-- https://mapcarta.com/N582824598
+-- https://mapcarta.com/N3249112574
+-- https://mapcarta.com/N7243983823
+-- https://mapcarta.com/N6771713703
+-- https://mapcarta.com/N10789443671
+-- https://mapcarta.com/N2742570656
+-- https://mapcarta.com/N11358156626
+
+with city as (
+  select id from public.mth_cities where slug = 'hyderabad'
+),
+candidates(name, chain_name, address, source_id, latitude, longitude) as (
+  values
+    ('Prasads Multiplex', null, 'Khairatabad, Hyderabad, Telangana', 'node/10789496134', 17.41270::double precision, 78.46575::double precision),
+    ('AAA Cinemas', 'Asian', 'Ameerpet, Hyderabad, Telangana', 'node/10789422583', 17.43719, 78.44870),
+    ('Prashanth Theatre', null, 'Secunderabad, Hyderabad, Telangana', 'node/582824405', 17.43957, 78.49854),
+    ('Manju Cinema', null, 'Secunderabad, Hyderabad, Telangana', 'node/582824598', 17.44047, 78.49357),
+    ('Shaam Theatre', null, 'Khairatabad, Hyderabad, Telangana', 'node/3249112574', 17.40744, 78.46306),
+    ('Galaxy Theatre', null, 'Old Bombay Highway, Shaikpet, Hyderabad, Telangana 500008', 'node/7243983823', 17.40363, 78.40981),
+    ('AMB Cinemas', 'AMB Cinemas', 'Sarath City Capital Mall, Kondapur, Hyderabad, Telangana', 'node/6771713703', 17.45732, 78.36348),
+    ('Gokul Theatre', null, 'Main Road, Erragadda, Hyderabad, Telangana 500018', 'node/10789443671', 17.45364, 78.43457),
+    ('Ranga Theatre', null, 'Bachupally, Medchal Malkajgiri, Telangana', 'node/2742570656', 17.51210, 78.44819),
+    ('PVR Nexus Mall', 'PVR', 'Nexus Hyderabad Mall, KPHB 9th Phase Road, Hyderabad, Telangana 500072', 'node/11358156626', 17.48441, 78.38896)
+)
+insert into public.mth_theatres (
+  city_id, name, chain_name, address, source_name, source_id, source_url,
+  latitude, longitude, verification_status, is_enabled
+)
+select
+  city.id, c.name, c.chain_name, c.address, 'OpenStreetMap', c.source_id,
+  'https://www.openstreetmap.org/' || c.source_id,
+  c.latitude, c.longitude, 'needs_review', true
+from city cross join candidates c
+on conflict (source_name, source_id) do nothing;
