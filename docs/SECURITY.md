@@ -10,7 +10,7 @@ MovieTickHunt is currently a small public catalogue application. It does not yet
 | --- | --- | --- |
 | TMDB token | Server-side environment variable | Never expose in client bundles or logs |
 | API routes | Public read-only catalogue/search endpoints | Validate input and plan abuse controls |
-| Browser preferences | localStorage | Device/browser scoped; not suitable for secrets |
+| Browser preferences | Supabase anonymous Auth for cloud-synced alerts, plus localStorage fallback and JSON backup | Device/browser scoped until account linking; not suitable for secrets |
 | Notifications | Browser permission and local test | Not a trusted server notification channel |
 | Booking Tracker fixtures | Fictional client-side demo data | Must never be treated as inventory or booking evidence |
 | Shared cache | Public catalogue metadata | Do not place private/user-specific data in it |
@@ -87,7 +87,7 @@ Do not add a paid rate-limiting product. If a legitimate free/self-hosted contro
 ## Known gaps (do not assume these are already implemented)
 
 - No application-level IP rate limiter is currently present in the catalogue routes.
-- No authentication or authorization layer exists for user data.
+- Cloud alert client uses Supabase anonymous Auth and owner-scoped RLS; production cloud writes remain gated on migration 0008 and enabling anonymous sign-ins in the Supabase dashboard.
 - No dedicated CSP policy or security-header suite has been verified.
 - No server-side push subscription store or notification sender exists.
 - Demo UI is not a substitute for end-to-end browser tests; add coverage when a free test approach is selected.
