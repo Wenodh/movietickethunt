@@ -26,7 +26,7 @@ const CACHE_SECONDS = 300;
 
 function getSupabaseConfig() {
   const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const apiKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const apiKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!rawUrl || !apiKey) return null;
 
@@ -146,7 +146,7 @@ export async function GET(request: Request) {
     });
 
     if (query.length >= 2) {
-      const safeQuery = query.replace(/[.*%_]/g, " ").trim();
+      const safeQuery = query.replace(/[.*%_(),]/g, " ").trim();
       if (safeQuery.length >= 2) {
         theatreParams.set(
           "or",
