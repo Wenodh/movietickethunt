@@ -100,7 +100,12 @@ export async function GET(request: Request) {
   const searchParams = new URL(request.url).searchParams;
   const citySlug = (searchParams.get("city") ?? "").trim().toLowerCase();
   const rawQuery = (searchParams.get("q") ?? "").trim();
-  const query = rawQuery.replace(/[^\\p{L}\\p{N}\\s&.'()-]/gu, "").replace(/\\s+/g, " ").slice(0, 60);
+  const unsafeFilterChars = new Set([",", ".", ":", "(", ")", "[", "]", '"', "!", "*", "%", "_", String.fromCharCode(92)]);
+  const query = Array.from(rawQuery)
+    .filter((character) => !unsafeFilterChars.has(character))
+    .join("")
+    .trim()
+    .slice(0, 60);
   const requestedPage = Number(searchParams.get("page") ?? "1");
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
     ? Math.min(requestedPage, 1000)
@@ -146,7 +151,7 @@ export async function GET(request: Request) {
     });
 
     if (query.length >= 2) {
-      const safeQuery = query.replace(/[.*%_(),]/g, " ").trim();
+      const safeQuery = query;
       if (safeQuery.length >= 2) {
         theatreParams.set(
           "or",
