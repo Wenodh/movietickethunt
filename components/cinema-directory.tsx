@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MapPin, Search, CircleHelp, ExternalLink, LoaderCircle } from "lucide-react";
 
 type City = { id: string; name: string; state_name: string | null; slug: string };
@@ -40,6 +40,21 @@ export function CinemaDirectory() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [configured, setConfigured] = useState(true);
+  const requestVersion = useRef(0);
+  const loadMoreController = useRef<AbortController | null>(null);
+
+  function resetDirectoryResults(shouldLoad = Boolean(citySlug)) {
+    requestVersion.current += 1;
+    loadMoreController.current?.abort();
+    loadMoreController.current = null;
+    setTheatres([]);
+    setTotal(null);
+    setHasMore(false);
+    setPage(1);
+    setLoading(shouldLoad);
+    setLoadingMore(false);
+    setError("");
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -57,12 +72,11 @@ export function CinemaDirectory() {
   }, []);
 
   useEffect(() => {
+    const version = ++requestVersion.current;
     if (!citySlug) return;
 
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
-      setLoading(true);
-      setError("");
       try {
         const params = new URLSearchParams({
           city: citySlug,
@@ -73,16 +87,18 @@ export function CinemaDirectory() {
 
         const response = await fetch(`/api/cinemas?${params}`, { signal: controller.signal });
         const payload = (await response.json()) as DirectoryResponse;
+        if (requestVersion.current !== version) return;
         setConfigured(payload.configured !== false);
         if (!response.ok) throw new Error(payload.error?.message ?? "Could not load cinemas.");
         setTheatres(payload.theatres ?? []);
         setTotal(payload.total ?? null);
         setHasMore(Boolean(payload.hasMore));
-        setPage(1);
       } catch (reason) {
-        if (reason instanceof Error && reason.name !== "AbortError") setError(reason.message);
+        if (requestVersion.current === version && reason instanceof Error && reason.name !== "AbortError") {
+          setError(reason.message);
+        }
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (requestVersion.current === version && !controller.signal.aborted) setLoading(false);
       }
     }, 300);
 
@@ -93,7 +109,10 @@ export function CinemaDirectory() {
   }, [citySlug, query, verification]);
 
   async function loadMore() {
-    if (!citySlug || loadingMore || !hasMore) return;
+    if (!citySlug || loadingMore || loadMoreController.current || !hasMore) return;
+    const version = requestVersion.current;
+    const controller = new AbortController();
+    loadMoreController.current = controller;
     const nextPage = page + 1;
     setLoadingMore(true);
     setError("");
@@ -104,8 +123,9 @@ export function CinemaDirectory() {
         verification,
       });
       if (query.trim().length >= 2) params.set("q", query.trim());
-      const response = await fetch(`/api/cinemas?${params}`);
+      const response = await fetch(`/api/cinemas?${params}`, { signal: controller.signal });
       const payload = (await response.json()) as DirectoryResponse;
+      if (version !== requestVersion.current) return;
       if (!response.ok) throw new Error(payload.error?.message ?? "Could not load more cinemas.");
       setTheatres((current) => {
         const known = new Set(current.map((item) => item.id));
@@ -115,9 +135,12 @@ export function CinemaDirectory() {
       setHasMore(Boolean(payload.hasMore));
       setTotal(payload.total ?? null);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not load more cinemas.");
+      if (version === requestVersion.current && !(reason instanceof Error && reason.name === "AbortError")) {
+        setError(reason instanceof Error ? reason.message : "Could not load more cinemas.");
+      }
     } finally {
-      setLoadingMore(false);
+      if (loadMoreController.current === controller) loadMoreController.current = null;
+      if (version === requestVersion.current) setLoadingMore(false);
     }
   }
 
@@ -142,7 +165,10 @@ export function CinemaDirectory() {
           <span className="muted mb-2 block text-xs font-semibold">City</span>
           <select
             value={citySlug}
-            onChange={(event) => setCitySlug(event.target.value)}
+            onChange={(event) => {
+              resetDirectoryResults(Boolean(event.target.value));
+              setCitySlug(event.target.value);
+            }}
             className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-3 text-sm outline-none focus:border-lime-300"
           >
             <option value="">Choose a city</option>
@@ -158,7 +184,10 @@ export function CinemaDirectory() {
             <Search size={16} className="muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                resetDirectoryResults();
+                setQuery(event.target.value);
+              }}
               placeholder="Cinema name, chain or address"
               maxLength={60}
               className="w-full rounded-xl border border-white/10 bg-slate-950 py-3 pl-9 pr-3 text-sm outline-none focus:border-lime-300"
@@ -170,7 +199,10 @@ export function CinemaDirectory() {
           <span className="muted mb-2 block text-xs font-semibold">Record status</span>
           <select
             value={verification}
-            onChange={(event) => setVerification(event.target.value as "all" | "verified")}
+            onChange={(event) => {
+              resetDirectoryResults();
+              setVerification(event.target.value as "all" | "verified");
+            }}
             className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-3 text-sm outline-none focus:border-lime-300"
           >
             <option value="all">All reviewable records</option>

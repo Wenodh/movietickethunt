@@ -7,6 +7,11 @@ export type BookingTransition = { type: BookingEventType; detectedAt: string; se
 export function detectBookingTransition(previous: BookingObservation | null, current: BookingObservation): BookingTransition | null {
   if (current.status !== "VERIFIED_OPEN" || !previous) return null;
   if (previous.status === "UNKNOWN" || previous.status === "STALE") return null;
+
+  // Ignore replayed or out-of-order observations; they must never trigger alerts.
+  const previousTime = Date.parse(previous.observedAt);
+  const currentTime = Date.parse(current.observedAt);
+  if (!Number.isFinite(previousTime) || !Number.isFinite(currentTime) || currentTime <= previousTime) return null;
   const sessions = [...new Set(current.sessionIds ?? [])].sort();
   const oldSessions = new Set(previous.sessionIds ?? []);
   if (previous.status === "NOT_DETECTED" || previous.status === "DETECTED") {

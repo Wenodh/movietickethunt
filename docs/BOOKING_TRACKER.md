@@ -30,6 +30,19 @@ A saved preference is **not** an active monitor. The app currently has no approv
 - The app does not store credentials or sensitive user data in alert records.
 - The test notification is local and uses a stable notification tag to avoid stacking duplicate test messages.\n- Backup files use the `movietickethunt-watchlist` format, version `1`; imports are capped at 1 MB and 500 records. Duplicate preferences are skipped during merge. Import never replaces or deletes existing entries.
 
+## Provider-independent detection foundation
+
+The repository includes a provider-neutral booking status transition helper and deterministic event-key generation. These are domain primitives only; no provider is currently registered and no polling or notification job runs.
+
+- The first observation is a baseline and never emits an alert.
+- Only a fresh, chronologically newer observation with `VERIFIED_OPEN` can produce a booking-open transition.
+- `UNKNOWN`, `STALE`, invalid timestamps, future timestamps and out-of-order observations never emit events.
+- New-showtime events contain only newly observed session IDs.
+- Booking-open idempotency keys are stable across changes in the session payload; new-showtime keys include normalized, sorted session IDs.
+- Event keys use structured tuple encoding before hashing to avoid identifier delimiter collisions.
+
+These rules are tested as pure domain logic. They do not establish that any real cinema has opened bookings.
+
 ## Next production gates
 
 1. Obtain written provider approval for automated access, polling, storage, display and consumer alerts.
