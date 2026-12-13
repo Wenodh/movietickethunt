@@ -241,6 +241,16 @@ begin
     array_to_string(v_theatre_ids, ',')
   ));
 
+  if not exists (
+    select 1 from public.mth_user_alerts
+    where guest_session_id = p_guest_session_id and dedupe_key = v_dedupe_key
+  ) and (
+    select count(*) from public.mth_user_alerts
+    where guest_session_id = p_guest_session_id and status in ('active', 'paused')
+  ) >= 100 then
+    raise exception 'A guest watchlist can contain at most 100 active or paused alerts.' using errcode = '22023';
+  end if;
+
   insert into public.mth_user_alerts (
     user_id, guest_session_id, movie_title, city_id, alert_scope, dedupe_key,
     date_mode, custom_date, time_preference, status
@@ -250,15 +260,9 @@ begin
     p_city_id, p_alert_scope, v_dedupe_key,
     p_date_mode, p_custom_date, p_time_preference, 'active'
   )
-  on conflict do nothing
+  on conflict (guest_session_id, dedupe_key) where guest_session_id is not null
+  do update set status = 'active', updated_at = now()
   returning id into v_alert_id;
-
-  if v_alert_id is null then
-    select id into v_alert_id
-    from public.mth_user_alerts
-    where guest_session_id = p_guest_session_id and dedupe_key = v_dedupe_key;
-    return v_alert_id;
-  end if;
 
   if v_theatre_count > 0 then
     insert into public.mth_alert_theatres (alert_id, theatre_id)
