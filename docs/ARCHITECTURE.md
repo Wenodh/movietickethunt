@@ -184,3 +184,15 @@ Booking Tracker has two intentionally separate surfaces:
 - **Live provider contracts:** validated server routes for regions, cinemas, open bookings, showtimes and optional seat information. The provider registry is empty by default; data routes return 503 until an approved adapter is registered. The status route only reports configuration.
 
 Never use demo fixtures as a fallback for a failed live request or as input to database records, state transitions, metrics or notifications. Provider region, venue, event and session codes are external mapping keys, never canonical IDs. A movie appearing in QUICKBOOK is only DETECTED; fresh showtime data is required for VERIFIED_OPEN. UNKNOWN and STALE never emit events. The first observation is a baseline; later transitions use deterministic unique event keys. City-wide alerts target monitored cinemas in a city; cinema-specific alerts use alert_theatres. No scheduler, polling worker or push sender is enabled. See [Booking Tracker](BOOKING_TRACKER.md).
+
+
+## 12. Cloud watchlist persistence (Phase 3)
+
+The planned cloud watchlist uses Supabase anonymous Auth by default, with no email or personal profile required. Anonymous sessions use the `authenticated` database role and are scoped by `auth.uid()`. The browser client must persist and refresh the session; never place a service-role/secret key in the browser.
+
+- `mth_user_alerts` and `mth_alert_theatres` remain isolated from the public `anon` role.
+- `mth_create_user_alert` validates city/cinema membership and creates the parent alert plus cinema mappings atomically.
+- A unique per-user dedupe key prevents duplicate subscriptions.
+- City-wide alerts store no cinema IDs; cinema-specific alerts require one or more selected directory IDs.
+- Anonymous users lose access to their cloud preferences if they sign out, clear browser storage or switch devices. Keep local JSON export/restore available; account linking/recovery is a later feature.
+- This preference store does not start a booking monitor. Provider polling and notifications remain disabled until a provider is authorized and the worker/delivery phases are implemented.
