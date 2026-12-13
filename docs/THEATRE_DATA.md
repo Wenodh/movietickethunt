@@ -90,7 +90,7 @@ The application exposes a read-only directory at `/cinemas` and `GET /api/cinema
 - Search is bounded and paginated; public directory responses are cached for five minutes.
 - OSM attribution is displayed in the directory UI.
 - The database must have migrations `0001`–`0004` applied. Migration `0004_public_cinema_directory.sql` grants read-only access to enabled cities and reviewable theatres for the `anon` role. RLS remains enabled.
-- Configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in local/Vercel environments. These are public client credentials, not secrets. Never put the service-role key in a `NEXT_PUBLIC_` variable.
+- Configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (the legacy `NEXT_PUBLIC_SUPABASE_ANON_KEY` is accepted as a fallback) in local/Vercel environments. These are public client credentials, not secrets. Never put the service-role key in a `NEXT_PUBLIC_` variable.
 - If the database or environment variables are absent, the route returns a clear 503 response; it does not fall back to demo or fabricated cinema data.
 
 The separate MovieTickHunt Supabase project has not yet been provisioned/connected. The UI and API are therefore implemented but will remain in setup-required state until the project, migrations and reviewed seed data are in place.
