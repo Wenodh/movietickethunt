@@ -83,7 +83,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
   const [cities, setCities] = useState<AlertCity[]>([]);
   const [theatres, setTheatres] = useState<AlertTheatre[]>([]);
   const [theatre, setTheatre] = useState("");
-  const [theatreId, setTheatreId] = useState("");
+  const [theatreIds, setTheatreIds] = useState<string[]>([]);
   const [cloudStatus, setCloudStatus] = useState<"connecting" | "ready" | "local" | "error">("connecting");
   const [scope, setScope] = useState<"city_wide" | "cinema_specific">("city_wide");
   const [dateMode, setDateMode] = useState<AlertDateMode>("opening_day");
@@ -191,13 +191,20 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
     event.preventDefault();
     const title = movie.trim().replace(/\s+/g, " ");
     if (title.length < 2) { setError("Enter a movie title with at least 2 characters."); return; }
-    if (scope === "cinema_specific" && (cloudStatus === "ready" ? !theatreId : !theatre.trim())) {
-      setError("Choose a cinema for a cinema-specific alert."); return;
+    if (scope === "cinema_specific" && (cloudStatus === "ready" ? theatreIds.length === 0 : !theatre.trim())) {
+      setError("Choose at least one cinema for a cinema-specific alert."); return;
+    }
+    if (scope === "cinema_specific" && theatreIds.length > 20) {
+      setError("Choose no more than 20 cinemas."); return;
     }
     if (dateMode === "custom" && (!customDate || customDate < localDateString())) {
       setError("Choose today or a future date."); return;
     }
-    const normalizedTheatre = scope === "city_wide" ? "All cinemas" : theatre.trim();
+    const normalizedTheatre = scope === "city_wide"
+      ? "All cinemas"
+      : cloudStatus === "ready"
+        ? theatres.filter((item) => theatreIds.includes(item.id)).map((item) => item.name).join(", ")
+        : theatre.trim();
     const duplicate = alerts.some((item) =>
       item.movieTitle.toLowerCase() === title.toLowerCase() &&
       item.city === city && item.theatre.toLowerCase() === normalizedTheatre.toLowerCase() &&
@@ -220,7 +227,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
             movieTitle: title,
             cityId,
             scope,
-            theatreIds: scope === "city_wide" ? [] : [theatreId],
+            theatreIds: scope === "city_wide" ? [] : theatreIds,
             dateMode,
             ...(dateMode === "custom" ? { customDate } : {}),
             timePreference,
@@ -237,7 +244,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
 
     const alert: UserAlert = {
       id: cloudId ?? crypto.randomUUID(), movieTitle: title, city, theatre: normalizedTheatre, scope, dateMode,
-      ...(cloudId ? { cityId, theatreIds: scope === "city_wide" ? [] : [theatreId], cloudSynced: true } : {}),
+      ...(cloudId ? { cityId, theatreIds: scope === "city_wide" ? [] : theatreIds, cloudSynced: true } : {}),
       ...(dateMode === "custom" ? { customDate } : {}),
       timePreference, status: "saved", createdAt: new Date().toISOString(),
     };
@@ -247,7 +254,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
       : "Watch alert saved on this device only. Cloud sync is not connected.");
     setMovie("");
     setTheatre("");
-    setTheatreId("");
+    setTheatreIds([]);
     setCustomDate("");
   }
 
@@ -420,7 +427,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
                 setCityId(selected?.id ?? "");
                 setTheatres([]);
                 setTheatre("");
-                setTheatreId("");
+                setTheatreIds([]);
               }} className="w-full rounded-xl border border-white/10 bg-[#0b101b] px-3 py-3 text-sm outline-none focus:border-lime-300/50">
                 {(cloudStatus === "ready" ? cities.map((item) => item.name) : demoCities).map((item) => <option key={item}>{item}</option>)}
               </select>
@@ -432,22 +439,35 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
                   <MapPin size={15} className="mb-2"/> <span className="block font-semibold">Entire city</span><span className="muted mt-1 block text-[10px]">Any cinema in {city}</span>
                 </button>
                 <button type="button" onClick={() => setScope("cinema_specific")} className={`rounded-xl border p-3 text-left text-xs transition ${scope === "cinema_specific" ? "border-lime-300/50 bg-lime-300/10 text-lime-100" : "border-white/10 bg-black/10 text-slate-300"}`}>
-                  <TicketIcon/> <span className="block font-semibold">One cinema</span><span className="muted mt-1 block text-[10px]">Only your chosen venue</span>
+                  <TicketIcon/> <span className="block font-semibold">Specific cinemas</span><span className="muted mt-1 block text-[10px]">Choose up to 20 venues</span>
                 </button>
               </div>
             </fieldset>
             {scope === "cinema_specific" && (
               <label className="mb-4 block">
-                <span className="mb-2 block text-xs font-medium text-slate-300">Cinema</span>
+                <span className="mb-2 block text-xs font-medium text-slate-300">Cinema(s)</span>
                 {cloudStatus === "ready" ? (
-                  <select required value={theatreId} onChange={(event) => {
-                    const selected = theatres.find((item) => item.id === event.target.value);
-                    setTheatreId(event.target.value);
-                    setTheatre(selected?.name ?? "");
-                  }} className="w-full rounded-xl border border-white/10 bg-[#0b101b] px-3 py-3 text-sm outline-none focus:border-lime-300/50">
-                    <option value="">Choose a cinema</option>
-                    {theatres.map((item) => <option key={item.id} value={item.id}>{item.name}{item.verification_status === "needs_review" ? " · needs review" : ""}</option>)}
-                  </select>
+                  <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-white/10 bg-[#0b101b] p-2">
+                    {theatres.map((item) => {
+                      const checked = theatreIds.includes(item.id);
+                      const limitReached = !checked && theatreIds.length >= 20;
+                      return (
+                        <label key={item.id} className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-xs hover:bg-white/[.04] ${limitReached ? "opacity-50" : ""}`}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={limitReached}
+                            onChange={(event) => setTheatreIds((current) => event.target.checked
+                              ? [...current, item.id]
+                              : current.filter((id) => id !== item.id))}
+                            className="accent-lime-300"
+                          />
+                          <span className="min-w-0 flex-1">{item.name}</span>
+                          {item.verification_status === "needs_review" && <span className="text-[9px] text-amber-200">Needs review</span>}
+                        </label>
+                      );
+                    })}
+                  </div>
                 ) : (
                   <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3">
                     <MapPin size={15} className="muted"/>
@@ -455,6 +475,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
                   </div>
                 )}
                 {cloudStatus === "ready" && theatres.length === 0 && <p className="muted mt-2 text-[10px]">No cinema records are available for this city yet.</p>}
+                {cloudStatus === "ready" && theatres.length > 0 && <p className="muted mt-2 text-[10px]">{theatreIds.length} of 20 cinemas selected. Directory candidates marked “Needs review” are not yet verified.</p>}
               </label>
             )}
             <div className="mb-4 grid grid-cols-2 gap-3">
