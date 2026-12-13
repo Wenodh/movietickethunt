@@ -11,17 +11,23 @@ import {
 
 export const runtime = "nodejs";
 
+function jsonResponse(body: unknown, init?: ResponseInit) {
+  const headers = new Headers(init?.headers);
+  headers.set("Cache-Control", "no-store");
+  return jsonResponse(body, { ...init, headers });
+}
+
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
-    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+    return jsonResponse({ error: "Invalid request origin." }, { status: 403 });
   }
 
   try {
     const existing = await getGuestSession(request);
-    if (existing) return NextResponse.json({ ready: true, expiresAt: existing.expires_at });
+    if (existing) return jsonResponse({ ready: true, expiresAt: existing.expires_at });
 
     const session = await createGuestSession(request);
-    const response = NextResponse.json({ ready: true });
+    const response = jsonResponse({ ready: true });
     response.cookies.set({
       name: GUEST_COOKIE,
       value: session.token,
@@ -34,12 +40,12 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (cause) {
     if (cause instanceof ApiConfigurationError) {
-      return NextResponse.json({ error: "Cloud watchlists are not configured yet." }, { status: 503 });
+      return jsonResponse({ error: "Cloud watchlists are not configured yet." }, { status: 503 });
     }
     if (cause instanceof ApiRequestError && cause.message.includes("GUEST_SESSION_RATE_LIMITED")) {
-      return NextResponse.json({ error: "Too many new sessions from this network. Try again later." }, { status: 429 });
+      return jsonResponse({ error: "Too many new sessions from this network. Try again later." }, { status: 429 });
     }
     console.error("Guest session initialization failed.");
-    return NextResponse.json({ error: "Could not initialize a private watchlist session." }, { status: 503 });
+    return jsonResponse({ error: "Could not initialize a private watchlist session." }, { status: 503 });
   }
 }
