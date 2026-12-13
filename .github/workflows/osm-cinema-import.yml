@@ -7,6 +7,12 @@ on:
     paths:
       - "scripts/import-osm-cinemas.mjs"
       - ".github/workflows/osm-cinema-import.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "scripts/import-osm-cinemas.mjs"
+      - ".github/workflows/osm-cinema-import.yml"
 
 permissions:
   contents: read
