@@ -1,0 +1,35 @@
+name: Generate Hyderabad cinema import seed
+
+on:
+  push:
+    branches:
+      - fix/watchlist-backup-jsx-build
+    paths:
+      - "scripts/import-osm-cinemas.mjs"
+      - ".github/workflows/osm-cinema-import.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osm-cinema-seed-hyderabad
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Generate reviewable OSM SQL
+        run: npm run cinemas:import -- --city Hyderabad --state Telangana --bbox 17.20,78.20,17.60,78.70
+
+      - name: Upload SQL seed for maintainer review
+        uses: actions/upload-artifact@v4
+        with:
+          name: hyderabad-cinemas-osm-review
+          path: supabase/seeds/cinemas-hyderabad-osm.sql
+          if-no-files-found: error
+          retention-days: 2
