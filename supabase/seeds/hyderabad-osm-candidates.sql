@@ -17,6 +17,10 @@
 -- https://mapcarta.com/N10789443671
 -- https://mapcarta.com/N2742570656
 -- https://mapcarta.com/N11358156626
+-- https://mapcarta.com/W116015021
+-- https://mapcarta.com/N677300639
+-- https://mapcarta.com/N10789488362
+-- https://mapcarta.com/W357093875
 
 with city as (
   select id from public.mth_cities where slug = 'hyderabad'
@@ -32,7 +36,11 @@ candidates(name, chain_name, address, source_id, latitude, longitude) as (
     ('AMB Cinemas', 'AMB Cinemas', 'Sarath City Capital Mall, Kondapur, Hyderabad, Telangana', 'node/6771713703', 17.45732, 78.36348),
     ('Gokul Theatre', null, 'Main Road, Erragadda, Hyderabad, Telangana 500018', 'node/10789443671', 17.45364, 78.43457),
     ('Ranga Theatre', null, 'Bachupally, Medchal Malkajgiri, Telangana', 'node/2742570656', 17.51210, 78.44819),
-    ('PVR Nexus Mall', 'PVR', 'Nexus Hyderabad Mall, KPHB 9th Phase Road, Hyderabad, Telangana 500072', 'node/11358156626', 17.48441, 78.38896)
+    ('PVR Nexus Mall', 'PVR', 'Nexus Hyderabad Mall, KPHB 9th Phase Road, Hyderabad, Telangana 500072', 'node/11358156626', 17.48441, 78.38896),
+    ('Regal Theatre', null, 'Khairatabad, Hyderabad, Telangana', 'way/116015021', 17.40730, 78.46262),
+    ('Deepak Theatre', null, 'Himayatnagar, Hyderabad, Telangana', 'node/677300639', 17.39808, 78.49258),
+    ('PVR Next Premia', 'PVR', 'Irrum Manzil Road, Ameerpet, Hyderabad, Telangana', 'node/10789488362', 17.42080, 78.45542),
+    ('Suresh Theatre', null, 'Musheerabad, Hyderabad, Telangana', 'way/357093875', 17.42693, 78.51612)
 )
 insert into public.mth_theatres (
   city_id, name, chain_name, address, source_name, source_id, source_url,
