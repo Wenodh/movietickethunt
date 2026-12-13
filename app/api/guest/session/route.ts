@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 function jsonResponse(body: unknown, init?: ResponseInit) {
   const headers = new Headers(init?.headers);
   headers.set("Cache-Control", "no-store");
-  return jsonResponse(body, { ...init, headers });
+  return NextResponse.json(body, { ...init, headers });
 }
 
 export async function POST(request: NextRequest) {
