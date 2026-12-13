@@ -124,7 +124,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
 
         setCloudClient(client);
         setCities(availableCities);
-        const selectedCity = availableCities.find((item) => item.name.toLowerCase() === city.toLowerCase()) ?? availableCities[0];
+        const selectedCity = availableCities.find((item) => item.slug === "hyderabad") ?? availableCities[0];
         if (selectedCity) {
           setCity(selectedCity.name);
           setCityId(selectedCity.id);
@@ -154,10 +154,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
   }, []);
 
   useEffect(() => {
-    if (!cloudClient || !cityId) {
-      setTheatres([]);
-      return;
-    }
+    if (!cloudClient || !cityId) return;
     let cancelled = false;
     loadAlertTheatres(cloudClient, cityId)
       .then((items) => { if (!cancelled) setTheatres(items); })
@@ -395,6 +392,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
                 const selected = cities.find((item) => item.name === value);
                 setCity(value);
                 setCityId(selected?.id ?? "");
+                setTheatres([]);
                 setTheatre("");
                 setTheatreId("");
               }} className="w-full rounded-xl border border-white/10 bg-[#0b101b] px-3 py-3 text-sm outline-none focus:border-lime-300/50">
