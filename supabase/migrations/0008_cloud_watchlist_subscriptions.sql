@@ -1,6 +1,57 @@
--- Phase 3: secure cloud-backed watchlist preferences.
--- Anonymous Supabase Auth users use the authenticated role; RLS scopes rows to auth.uid().
--- This migration does not enable booking checks or notification delivery.
+-- Phase 3: isolated, server-managed guest watchlists.
+-- Do not enable Supabase anonymous Auth in the shared Wenodh-Academy project:
+-- its auth.users trigger also writes to the Academy user_profiles table.
+-- Guest tokens are random, HttpOnly-cookie credentials; only trusted server
+-- routes use the service-role key. No client role receives access to guest rows.
+
+create table if not exists public.mth_guest_sessions (
+  id uuid primary key default gen_random_uuid(),
+  token_hash text not null unique check (token_hash ~ '^[0-9a-f]{64}$'),
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  revoked_at timestamptz
+);
+
+create index if not exists mth_guest_sessions_expiry_idx
+  on public.mth_guest_sessions (expires_at)
+  where revoked_at is null;
+
+create table if not exists public.mth_guest_session_rate_limits (
+  ip_hash text primary key check (ip_hash ~ '^[0-9a-f]{64}$'),
+  window_started_at timestamptz not null default now(),
+  request_count integer not null default 0 check (request_count >= 0)
+);
+
+alter table public.mth_guest_sessions enable row level security;
+alter table public.mth_guest_session_rate_limits enable row level security;
+
+revoke all privileges on table public.mth_guest_sessions from public, anon, authenticated;
+revoke all privileges on table public.mth_guest_session_rate_limits from public, anon, authenticated;
+grant all privileges on table public.mth_guest_sessions to service_role;
+grant all privileges on table public.mth_guest_session_rate_limits to service_role;
+
+-- Guest alerts are owned by a server-issued guest session rather than auth.users.
+alter table public.mth_user_alerts
+  alter column user_id drop not null;
+
+alter table public.mth_user_alerts
+  add column if not exists guest_session_id uuid
+    references public.mth_guest_sessions(id) on delete cascade;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'mth_user_alerts_exactly_one_owner_check'
+      and conrelid = 'public.mth_user_alerts'::regclass
+  ) then
+    alter table public.mth_user_alerts
+      add constraint mth_user_alerts_exactly_one_owner_check
+      check (num_nonnulls(user_id, guest_session_id) = 1);
+  end if;
+end;
+$$;
 
 alter table public.mth_user_alerts
   add column if not exists dedupe_key text;
@@ -8,7 +59,8 @@ alter table public.mth_user_alerts
 update public.mth_user_alerts a
 set dedupe_key = md5(concat_ws(
   '|',
-  a.user_id::text,
+  coalesce(a.user_id::text, ''),
+  coalesce(a.guest_session_id::text, ''),
   lower(regexp_replace(btrim(a.movie_title), '\s+', ' ', 'g')),
   coalesce(a.city_id::text, ''),
   a.alert_scope,
@@ -27,13 +79,70 @@ alter table public.mth_user_alerts
   alter column dedupe_key set not null;
 
 create unique index if not exists mth_user_alerts_user_dedupe_uidx
-  on public.mth_user_alerts (user_id, dedupe_key);
+  on public.mth_user_alerts (user_id, dedupe_key)
+  where user_id is not null;
 
--- Anonymous Auth users are authenticated; unauthenticated anon-key clients get no access.
-grant select, insert, update, delete on public.mth_user_alerts to authenticated;
-grant select, insert, delete on public.mth_alert_theatres to authenticated;
+create unique index if not exists mth_user_alerts_guest_dedupe_uidx
+  on public.mth_user_alerts (guest_session_id, dedupe_key)
+  where guest_session_id is not null;
 
-create or replace function public.mth_create_user_alert(
+create index if not exists mth_user_alerts_guest_status_idx
+  on public.mth_user_alerts (guest_session_id, status, created_at desc)
+  where guest_session_id is not null;
+
+-- Guest-owned alert rows are accessible only through trusted server routes.
+-- Keep direct client access revoked even though owner-scoped Auth policies exist.
+revoke all privileges on table public.mth_user_alerts from public, anon, authenticated;
+revoke all privileges on table public.mth_alert_theatres from public, anon, authenticated;
+grant all privileges on table public.mth_user_alerts to service_role;
+grant all privileges on table public.mth_alert_theatres to service_role;
+
+create or replace function public.mth_create_guest_session(
+  p_token_hash text,
+  p_ip_hash text
+)
+returns uuid
+language plpgsql
+security invoker
+set search_path = public, pg_temp
+as $$
+declare
+  v_attempt_count integer;
+  v_session_id uuid;
+begin
+  if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$'
+     or p_ip_hash is null or p_ip_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'Invalid guest session request.' using errcode = '22023';
+  end if;
+
+  insert into public.mth_guest_session_rate_limits (ip_hash, window_started_at, request_count)
+  values (p_ip_hash, now(), 1)
+  on conflict (ip_hash) do update
+  set
+    request_count = case
+      when public.mth_guest_session_rate_limits.window_started_at < now() - interval '1 hour' then 1
+      else public.mth_guest_session_rate_limits.request_count + 1
+    end,
+    window_started_at = case
+      when public.mth_guest_session_rate_limits.window_started_at < now() - interval '1 hour' then now()
+      else public.mth_guest_session_rate_limits.window_started_at
+    end
+  returning request_count into v_attempt_count;
+
+  if v_attempt_count > 10 then
+    raise exception 'GUEST_SESSION_RATE_LIMITED' using errcode = 'P0001';
+  end if;
+
+  insert into public.mth_guest_sessions (token_hash, expires_at)
+  values (p_token_hash, now() + interval '30 days')
+  returning id into v_session_id;
+
+  return v_session_id;
+end;
+$$;
+
+create or replace function public.mth_create_guest_alert(
+  p_guest_session_id uuid,
   p_movie_title text,
   p_city_id uuid,
   p_alert_scope text,
@@ -48,14 +157,18 @@ security invoker
 set search_path = public, pg_temp
 as $$
 declare
-  v_user_id uuid := auth.uid();
   v_theatre_ids uuid[] := '{}'::uuid[];
   v_theatre_count integer := 0;
   v_dedupe_key text;
   v_alert_id uuid;
 begin
-  if v_user_id is null then
-    raise exception 'Authentication is required to save an alert.' using errcode = '28000';
+  if not exists (
+    select 1 from public.mth_guest_sessions
+    where id = p_guest_session_id
+      and revoked_at is null
+      and expires_at > now()
+  ) then
+    raise exception 'Guest session is invalid or expired.' using errcode = '28000';
   end if;
 
   if p_movie_title is null or length(btrim(p_movie_title)) < 2 or length(btrim(p_movie_title)) > 120 then
@@ -118,7 +231,7 @@ begin
 
   v_dedupe_key := md5(concat_ws(
     '|',
-    v_user_id::text,
+    p_guest_session_id::text,
     lower(regexp_replace(btrim(p_movie_title), '\s+', ' ', 'g')),
     p_city_id::text,
     p_alert_scope,
@@ -129,21 +242,21 @@ begin
   ));
 
   insert into public.mth_user_alerts (
-    user_id, movie_title, city_id, alert_scope, dedupe_key,
+    user_id, guest_session_id, movie_title, city_id, alert_scope, dedupe_key,
     date_mode, custom_date, time_preference, status
   )
   values (
-    v_user_id, regexp_replace(btrim(p_movie_title), '\s+', ' ', 'g'),
+    null, p_guest_session_id, regexp_replace(btrim(p_movie_title), '\s+', ' ', 'g'),
     p_city_id, p_alert_scope, v_dedupe_key,
     p_date_mode, p_custom_date, p_time_preference, 'active'
   )
-  on conflict (user_id, dedupe_key) do nothing
+  on conflict do nothing
   returning id into v_alert_id;
 
   if v_alert_id is null then
     select id into v_alert_id
     from public.mth_user_alerts
-    where user_id = v_user_id and dedupe_key = v_dedupe_key;
+    where guest_session_id = p_guest_session_id and dedupe_key = v_dedupe_key;
     return v_alert_id;
   end if;
 
@@ -158,5 +271,7 @@ begin
 end;
 $$;
 
-revoke all on function public.mth_create_user_alert(text, uuid, text, uuid[], text, date, text) from public, anon;
-grant execute on function public.mth_create_user_alert(text, uuid, text, uuid[], text, date, text) to authenticated;
+revoke all on function public.mth_create_guest_session(text, text) from public, anon, authenticated;
+revoke all on function public.mth_create_guest_alert(uuid, text, uuid, text, uuid[], text, date, text) from public, anon, authenticated;
+grant execute on function public.mth_create_guest_session(text, text) to service_role;
+grant execute on function public.mth_create_guest_alert(uuid, text, uuid, text, uuid[], text, date, text) to service_role;
