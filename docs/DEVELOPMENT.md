@@ -156,11 +156,11 @@ The provider registry in `lib/providers/index.ts` is intentionally empty. All fi
 
 ## Cloud watchlist setup
 
-The cloud watchlist uses the free Supabase JavaScript client and anonymous Auth; it does not require an application account form. Before enabling it in a Supabase project:
+The cloud watchlist uses MovieTickHunt-owned guest sessions; it does not create Supabase Auth users or require an account form. Before enabling it:
 
-1. In Supabase Dashboard, open **Authentication → Sign In / Providers** and enable **Allow anonymous sign-ins**.
-2. Keep the existing publishable key in `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; never add a service-role/secret key to the browser.
-3. Apply migrations in order through `0008_cloud_watchlist_subscriptions.sql`.
-4. Test two independent browser profiles: each should see only its own alerts. Verify create, duplicate create, pause/resume, delete, reload and backup/restore.
+1. Configure SUPABASE_SERVICE_ROLE_KEY in Vercel for production, preview and development as a server-only environment variable. Never prefix it with NEXT_PUBLIC_ or expose it to browser code.
+2. Keep NEXT_PUBLIC_SUPABASE_URL and the publishable key configured for public cinema-directory reads.
+3. Apply migrations in order through 0008_cloud_watchlist_subscriptions.sql after PR merge.
+4. Test two independent browser profiles: each should see only its own alerts. Verify session creation, create, duplicate create, pause/resume, delete, expiry handling, reload and backup/restore.
 
-An anonymous session is stored by the browser client. Clearing browser data or signing out can permanently orphan that anonymous identity; users must export a backup until account linking/recovery is implemented. Anonymous auth does not activate provider polling or real booking notifications.
+Do not enable Supabase anonymous sign-ins in the shared Wenodh-Academy project; the Academy Auth trigger writes to Academy's user_profiles table. Guest sessions expire after 30 days and are device/browser scoped. Clearing cookies loses access, so keep JSON backup/restore available. Guest sessions do not activate provider polling or real booking notifications.
