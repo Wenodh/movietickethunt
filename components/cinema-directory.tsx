@@ -64,6 +64,7 @@ export function CinemaDirectory() {
     setHasMore(false);
     setPage(1);
     setLoadingMore(false);
+    setError("");
 
     if (!citySlug) {
       setLoading(false);
