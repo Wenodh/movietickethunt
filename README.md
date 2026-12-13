@@ -16,7 +16,7 @@ MovieTickHunt is an India-focused movie discovery app with local watch-alert pre
 - 🧪 Request browser notification permission and send a clearly labelled local test notification.
 - 🛡️ Duplicate preference checks, custom-date validation and defensive localStorage parsing.
 - 💾 Export and restore watchlist backups with schema validation and duplicate-safe merging.
-- 🏛️ Searchable cinema directory with city selection, name/chain/address search, verification filters and map links (requires the separate MovieTickHunt Supabase project and imported cinema records).
+- 🏛️ Searchable cinema directory with city selection, name/chain/address search, verification filters and map links (requires the isolated MovieTickHunt tables in the existing Wenodh-Academy Supabase project and imported cinema records).
 - 🎟️ Interactive Booking Tracker demo journey: city, cinema, date, movie, sample showtimes and session details.
 
 ### Booking Tracker demo mode
