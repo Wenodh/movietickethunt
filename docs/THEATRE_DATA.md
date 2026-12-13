@@ -33,15 +33,15 @@ The bounding box format is `south,west,north,east`. Use a city-sized boundary (m
 1. Queries the public Overpass read-only API for `amenity=cinema` and `building=cinema`.
 2. Normalizes names, operator/brand, address, coordinates and OSM element IDs.
 3. Writes a reviewable SQL seed under `supabase/seeds/`.
-4. Marks every imported theatre `needs_review`; it does not claim the venue is active or verified.
+4. Marks every new theatre `needs_review`; it does not claim the venue is active or verified.\n5. On re-import, refreshes OSM-sourced names/addresses/coordinates but **preserves existing human verification status and `last_verified_at`**. A source refresh must not silently downgrade a reviewed record.
 
-Review the generated SQL and records before applying them to the Supabase database. Re-run imports periodically and review changes; do not run one request per end user.
+Review the generated SQL and records before applying them to the Supabase database. Re-imports are idempotent by OSM source ID and preserve human verification fields. Re-run imports periodically and review changes; do not run one request per end user.
 
 ### OSM licence and service limits
 
 - OSM data is licensed under the Open Database License (ODbL). Provide visible attribution: **© OpenStreetMap contributors**.
 - If you publicly use an adapted/combined OSM database, review the ODbL share-alike obligations for the database.
-- Public Overpass instances are community infrastructure with instance-specific fair-use limits. This importer makes a bounded, occasional request; do not schedule frequent bulk imports or use it as a live end-user API.
+- Public Overpass instances are community infrastructure with instance-specific fair-use limits. This importer makes a bounded, occasional request; do not schedule frequent bulk imports or use it as a live end-user API.\n- The importer only accepts HTTPS endpoints on a small allowlist of public Overpass hosts, limits response size to 8 MB and caps named results at 5,000. These safeguards reduce accidental misuse and oversized imports; they are not a substitute for respecting each instance's policy.
 - For larger or regular imports, use an appropriate regional extract or operate an OSM data service rather than burdening a public Overpass instance.
 - OSM coverage and correctness vary. Human verification is mandatory.
 
