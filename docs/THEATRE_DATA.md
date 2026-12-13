@@ -113,3 +113,19 @@ A real booking-open alert requires a fresh result from an authorized booking pro
 - No automated scraping of CBC or cinema websites.
 - Do not query public Overpass on every page load.
 - If a public data source's limits or reuse terms are unclear, pause and verify before using it.
+
+
+## Initial Hyderabad candidate seed (13 December 2026)
+
+The first bounded Overpass request returned HTTP 502, so it did not produce a complete city extract. To make the directory useful without substituting a paid dataset or scraping a ticketing provider, an initial **10-record candidate seed** was assembled from Mapcarta pages that identify the underlying features as OpenStreetMap `amenity=cinema` nodes.
+
+- Seed file: `supabase/seeds/hyderabad-osm-candidates.sql`.
+- All records are inserted as `needs_review`; none is automatically treated as open, currently operating or verified.
+- Each record retains its OSM node ID and direct OpenStreetMap object URL.
+- This is a **partial candidate set**, not a complete Hyderabad cinema inventory. Some records may be outdated, duplicated or outside the practical Hyderabad service area.
+- Before marking a record `verified`, check the OSM object, confirm the venue is still operating, and review its name/address/location. Keep any duplicate or uncertain record in `needs_review` until resolved.
+- The full bounded Overpass importer remains the preferred repeatable source when a public instance is available.
+
+Mapcarta references used for the initial candidates: [Prasads Multiplex](https://mapcarta.com/N10789496134), [AAA Cinemas](https://mapcarta.com/N10789422583), [Prashanth Theatre](https://mapcarta.com/N582824405), [Manju Cinema](https://mapcarta.com/N582824598), [Shaam Theatre](https://mapcarta.com/N3249112574), [Galaxy Theatre](https://mapcarta.com/N7243983823), [AMB Cinemas](https://mapcarta.com/N6771713703), [Gokul Theatre](https://mapcarta.com/N10789443671), [Ranga Theatre](https://mapcarta.com/N2742570656), and [PVR Nexus Mall](https://mapcarta.com/N11358156626).
+
+All OSM-derived data remains subject to ODbL attribution and share-alike requirements. Visible attribution is provided in the directory.
