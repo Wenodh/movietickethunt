@@ -154,7 +154,7 @@ Do not build production automation around undocumented private endpoints, revers
 
 ### Cloud-alert migration history
 
-A cloud-alert subscription migration was applied experimentally and then rolled back before the feature was completed. The database migration ledger retained the original applied entry, so the repository now preserves that exact migration as `0006_cloud_alert_subscriptions.sql` and follows it with `0007_rollback_cloud_alert_experiment.sql`. On a fresh database, the pair reproduces the current intended state: alert preferences remain local-only and internal alert tables remain unavailable to public client roles. Do not enable cloud persistence by re-applying only migration 0006. A future implementation must replace this experiment with isolated MovieTickHunt guest sessions, RLS policies, city/cinema ID-based UI, cancellation/update behavior, duplicate handling and integration tests.
+A cloud-alert subscription migration was applied experimentally and then rolled back before the feature was completed. The database migration ledger retained the original applied entry, so the repository preserves that migration as `0006_cloud_alert_subscriptions.sql` and follows it with `0007_rollback_cloud_alert_experiment.sql`. Migration `0008_cloud_watchlist_subscriptions.sql` now introduces isolated MovieTickHunt guest sessions and server-mediated cloud watchlists. Do not apply migration 0006 by itself or enable Supabase anonymous Auth in the shared Academy project.
 
 ## 9. Performance, accessibility and SEO
 
