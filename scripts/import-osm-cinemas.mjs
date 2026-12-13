@@ -64,7 +64,7 @@ if (north - south > 1.5 || east - west > 1.5) {
   throw new Error("Bounding box is too large; use a city-sized area (maximum 1.5° per side)");
 }
 
-const endpoint = process.env.OVERPASS_URL || "https://overpass-api.de/api/interpreter";
+const endpoint = process.env.OVERPASS_URL || "https://overpass.kumi.systems/api/interpreter";
 let endpointUrl;
 try {
   endpointUrl = new URL(endpoint);
