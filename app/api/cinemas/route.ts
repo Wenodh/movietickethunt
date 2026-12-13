@@ -49,7 +49,7 @@ async function readTable<T>(
   const url = new URL(table, restUrl);
   url.search = params.toString();
 
-  const headers: HeadersInit = {
+  const headers: Record<string, string> = {
     apikey: apiKey,
     Authorization: `Bearer ${apiKey}`,
     Accept: "application/json",
