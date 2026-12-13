@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MapPin, Search, CircleHelp, ExternalLink, LoaderCircle } from "lucide-react";
 
 type City = { id: string; name: string; state_name: string | null; slug: string };
@@ -40,6 +40,7 @@ export function CinemaDirectory() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const [configured, setConfigured] = useState(true);
+  const requestVersion = useRef(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -57,12 +58,22 @@ export function CinemaDirectory() {
   }, []);
 
   useEffect(() => {
-    if (!citySlug) return;
+    const version = ++requestVersion.current;
+    setTheatres([]);
+    setTotal(null);
+    setHasMore(false);
+    setPage(1);
+    setLoadingMore(false);
+
+    if (!citySlug) {
+      setLoading(false);
+      return;
+    }
 
     const controller = new AbortController();
+    setLoading(true);
+    setError("");
     const timer = window.setTimeout(async () => {
-      setLoading(true);
-      setError("");
       try {
         const params = new URLSearchParams({
           city: citySlug,
@@ -73,16 +84,18 @@ export function CinemaDirectory() {
 
         const response = await fetch(`/api/cinemas?${params}`, { signal: controller.signal });
         const payload = (await response.json()) as DirectoryResponse;
+        if (requestVersion.current !== version) return;
         setConfigured(payload.configured !== false);
         if (!response.ok) throw new Error(payload.error?.message ?? "Could not load cinemas.");
         setTheatres(payload.theatres ?? []);
         setTotal(payload.total ?? null);
         setHasMore(Boolean(payload.hasMore));
-        setPage(1);
       } catch (reason) {
-        if (reason instanceof Error && reason.name !== "AbortError") setError(reason.message);
+        if (requestVersion.current === version && reason instanceof Error && reason.name !== "AbortError") {
+          setError(reason.message);
+        }
       } finally {
-        if (!controller.signal.aborted) setLoading(false);
+        if (requestVersion.current === version && !controller.signal.aborted) setLoading(false);
       }
     }, 300);
 
@@ -94,6 +107,7 @@ export function CinemaDirectory() {
 
   async function loadMore() {
     if (!citySlug || loadingMore || !hasMore) return;
+    const version = requestVersion.current;
     const nextPage = page + 1;
     setLoadingMore(true);
     setError("");
@@ -106,6 +120,7 @@ export function CinemaDirectory() {
       if (query.trim().length >= 2) params.set("q", query.trim());
       const response = await fetch(`/api/cinemas?${params}`);
       const payload = (await response.json()) as DirectoryResponse;
+      if (version !== requestVersion.current) return;
       if (!response.ok) throw new Error(payload.error?.message ?? "Could not load more cinemas.");
       setTheatres((current) => {
         const known = new Set(current.map((item) => item.id));
@@ -115,9 +130,11 @@ export function CinemaDirectory() {
       setHasMore(Boolean(payload.hasMore));
       setTotal(payload.total ?? null);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not load more cinemas.");
+      if (version === requestVersion.current) {
+        setError(reason instanceof Error ? reason.message : "Could not load more cinemas.");
+      }
     } finally {
-      setLoadingMore(false);
+      if (version === requestVersion.current) setLoadingMore(false);
     }
   }
 
