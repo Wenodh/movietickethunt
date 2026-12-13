@@ -115,8 +115,8 @@ export async function GET(request: NextRequest) {
       return {
         id: row.id,
         movieTitle: row.movie_title,
-        city: cityNames.get(row.city_id) ?? "Unknown city",
-        cityId: row.city_id,
+        city: (row.city_id && cityNames.get(row.city_id)) || "Unknown city",
+        cityId: row.city_id ?? undefined,
         theatre: row.alert_scope === "city_wide" ? "All cinemas" : names.join(", "),
         theatreIds: theatreMappings.map((item) => item.theatre_id),
         scope: row.alert_scope,
