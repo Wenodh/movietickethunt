@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MapPin, Search, ShieldCheck, CircleHelp, ExternalLink, LoaderCircle } from "lucide-react";
+import { MapPin, Search, CircleHelp, ExternalLink, LoaderCircle } from "lucide-react";
 
 type City = { id: string; name: string; state_name: string | null; slug: string };
 type Theatre = {
@@ -85,7 +85,6 @@ export function CinemaDirectory() {
         setTotal(payload.total ?? null);
         setHasMore(Boolean(payload.hasMore));
         setPage(1);
-        setConfigured(payload.configured !== false);
       } catch (reason) {
         if (reason instanceof Error && reason.name !== "AbortError") setError(reason.message);
       } finally {
