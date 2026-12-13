@@ -34,13 +34,13 @@ function inFilter(values: string[]) {
 
 function errorResponse(cause: unknown) {
   if (cause instanceof ApiConfigurationError) {
-    return NextResponse.json({ error: "Cloud watchlists are not configured yet." }, { status: 503 });
+    return jsonResponse({ error: "Cloud watchlists are not configured yet." }, { status: 503 });
   }
   if (cause instanceof ApiRequestError && cause.status === 401) {
-    return NextResponse.json({ error: "Your watchlist session has expired. Refresh the page to start a new session." }, { status: 401 });
+    return jsonResponse({ error: "Your watchlist session has expired. Refresh the page to start a new session." }, { status: 401 });
   }
   console.error("Cloud watchlist API request failed.");
-  return NextResponse.json({ error: "Could not access your cloud watchlist. Please try again." }, { status: 503 });
+  return jsonResponse({ error: "Could not access your cloud watchlist. Please try again." }, { status: 503 });
 }
 
 async function requireSession(request: NextRequest) {
@@ -61,7 +61,7 @@ export async function GET(request: NextRequest) {
       order: "created_at.desc",
     });
     const rows = await supabaseAdminRequest<AlertRow[]>(`mth_user_alerts?${query.toString()}`);
-    if (rows.length === 0) return NextResponse.json({ alerts: [] });
+    if (rows.length === 0) return jsonResponse({ alerts: [] });
 
     const alertIds = rows.map((row) => row.id);
     const cityIds = [...new Set(rows.map((row) => row.city_id))];
@@ -104,7 +104,7 @@ export async function GET(request: NextRequest) {
       };
     });
 
-    return NextResponse.json({ alerts });
+    return jsonResponse({ alerts });
   } catch (cause) {
     return errorResponse(cause);
   }
@@ -112,7 +112,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
-    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+    return jsonResponse({ error: "Invalid request origin." }, { status: 403 });
   }
 
   try {
@@ -127,25 +127,25 @@ export async function POST(request: NextRequest) {
     const timePreference = body.timePreference;
 
     if (movieTitle.length < 2 || movieTitle.length > 120 || !UUID_PATTERN.test(cityId)) {
-      return NextResponse.json({ error: "Enter a valid movie title and choose a city." }, { status: 400 });
+      return jsonResponse({ error: "Enter a valid movie title and choose a city." }, { status: 400 });
     }
     if (scope !== "city_wide" && scope !== "cinema_specific") {
-      return NextResponse.json({ error: "Choose a valid alert scope." }, { status: 400 });
+      return jsonResponse({ error: "Choose a valid alert scope." }, { status: 400 });
     }
     if (!Array.isArray(theatreIds) || theatreIds.length > 20 || !theatreIds.every((id) => typeof id === "string" && UUID_PATTERN.test(id))) {
-      return NextResponse.json({ error: "Choose valid cinemas for this alert." }, { status: 400 });
+      return jsonResponse({ error: "Choose valid cinemas for this alert." }, { status: 400 });
     }
     if (dateMode !== "premiere" && dateMode !== "opening_day" && dateMode !== "weekend" && dateMode !== "custom" && dateMode !== "any") {
-      return NextResponse.json({ error: "Choose a valid date preference." }, { status: 400 });
+      return jsonResponse({ error: "Choose a valid date preference." }, { status: 400 });
     }
     if (timePreference !== "any" && timePreference !== "morning" && timePreference !== "afternoon" && timePreference !== "evening" && timePreference !== "night") {
-      return NextResponse.json({ error: "Choose a valid showtime preference." }, { status: 400 });
+      return jsonResponse({ error: "Choose a valid showtime preference." }, { status: 400 });
     }
     if (dateMode === "custom" && (typeof customDate !== "string" || !DATE_PATTERN.test(customDate))) {
-      return NextResponse.json({ error: "Choose a valid custom date." }, { status: 400 });
+      return jsonResponse({ error: "Choose a valid custom date." }, { status: 400 });
     }
     if (dateMode !== "custom" && customDate !== undefined && customDate !== null) {
-      return NextResponse.json({ error: "Custom date is only valid with the custom date preference." }, { status: 400 });
+      return jsonResponse({ error: "Custom date is only valid with the custom date preference." }, { status: 400 });
     }
 
     const alertId = await supabaseAdminRequest<string>("rpc/mth_create_guest_alert", {
@@ -165,12 +165,12 @@ export async function POST(request: NextRequest) {
     if (typeof alertId !== "string" || !UUID_PATTERN.test(alertId)) {
       throw new ApiRequestError("The database did not return an alert ID.", 502);
     }
-    return NextResponse.json({ id: alertId }, { status: 201 });
+    return jsonResponse({ id: alertId }, { status: 201 });
   } catch (cause) {
     if (cause instanceof ApiRequestError && cause.status === 401) return errorResponse(cause);
     if (cause instanceof ApiConfigurationError) return errorResponse(cause);
     if (cause instanceof ApiRequestError && cause.status >= 400 && cause.status < 500) {
-      return NextResponse.json({ error: cause.message }, { status: cause.status });
+      return jsonResponse({ error: cause.message }, { status: cause.status });
     }
     return errorResponse(cause);
   }
@@ -178,14 +178,14 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
-    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+    return jsonResponse({ error: "Invalid request origin." }, { status: 403 });
   }
 
   try {
     const session = await requireSession(request);
     const body = await request.json() as Record<string, unknown>;
     if (typeof body.id !== "string" || !UUID_PATTERN.test(body.id) || (body.status !== "active" && body.status !== "paused")) {
-      return NextResponse.json({ error: "Invalid alert update." }, { status: 400 });
+      return jsonResponse({ error: "Invalid alert update." }, { status: 400 });
     }
 
     const query = new URLSearchParams({
@@ -198,8 +198,8 @@ export async function PATCH(request: NextRequest) {
       headers: { Prefer: "return=representation" },
       body: JSON.stringify({ status: body.status, updated_at: new Date().toISOString() }),
     });
-    if (updated.length === 0) return NextResponse.json({ error: "Alert not found." }, { status: 404 });
-    return NextResponse.json({ updated: true });
+    if (updated.length === 0) return jsonResponse({ error: "Alert not found." }, { status: 404 });
+    return jsonResponse({ updated: true });
   } catch (cause) {
     return errorResponse(cause);
   }
@@ -207,14 +207,14 @@ export async function PATCH(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   if (!isSameOriginRequest(request)) {
-    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+    return jsonResponse({ error: "Invalid request origin." }, { status: 403 });
   }
 
   try {
     const session = await requireSession(request);
     const body = await request.json() as Record<string, unknown>;
     if (typeof body.id !== "string" || !UUID_PATTERN.test(body.id)) {
-      return NextResponse.json({ error: "Invalid alert ID." }, { status: 400 });
+      return jsonResponse({ error: "Invalid alert ID." }, { status: 400 });
     }
 
     const query = new URLSearchParams({
@@ -226,8 +226,8 @@ export async function DELETE(request: NextRequest) {
       method: "DELETE",
       headers: { Prefer: "return=representation" },
     });
-    if (deleted.length === 0) return NextResponse.json({ error: "Alert not found." }, { status: 404 });
-    return NextResponse.json({ deleted: true });
+    if (deleted.length === 0) return jsonResponse({ error: "Alert not found." }, { status: 404 });
+    return jsonResponse({ deleted: true });
   } catch (cause) {
     return errorResponse(cause);
   }
