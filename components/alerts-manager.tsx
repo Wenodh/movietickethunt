@@ -338,7 +338,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
       }).map((item) => {
         const id = ids.has(item.id) ? crypto.randomUUID() : item.id;
         ids.add(id);
-        return { ...item, id };
+        return { ...item, id, cloudSynced: false, cityId: undefined, theatreIds: undefined };
       });
       persistAlerts([...additions, ...alerts]);
       setNotice(`Imported ${additions.length} new preference(s); ${backup.alerts.length - additions.length} duplicate(s) skipped.`);
