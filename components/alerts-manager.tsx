@@ -5,17 +5,8 @@ import { Bell, BellRing, CalendarDays, Check, Download, MapPin, Pause, Play, Plu
 import { AppShell } from "@/components/app-shell";
 import { demoCities } from "@/lib/demo-data";
 import type { AlertDateMode, AlertTimePreference, UserAlert } from "@/types";
-import { getAnonymousSupabaseClient } from "@/lib/supabase/browser";
-import {
-  createCloudAlert,
-  deleteCloudAlert,
-  loadAlertCities,
-  loadAlertTheatres,
-  loadCloudAlerts,
-  updateCloudAlertStatus,
-  type AlertCity,
-  type AlertTheatre,
-} from "@/lib/alerts/cloud";
+type AlertCity = { id: string; name: string; slug: string };
+type AlertTheatre = { id: string; name: string; verification_status: "verified" | "needs_review" };
 
 const STORAGE_KEY = "movietickethunt.alerts.v1";
 const CHANGE_EVENT = "movietickethunt:alerts";
@@ -93,7 +84,6 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
   const [theatres, setTheatres] = useState<AlertTheatre[]>([]);
   const [theatre, setTheatre] = useState("");
   const [theatreId, setTheatreId] = useState("");
-  const [cloudClient, setCloudClient] = useState<Awaited<ReturnType<typeof getAnonymousSupabaseClient>>>(null);
   const [cloudStatus, setCloudStatus] = useState<"connecting" | "ready" | "local" | "error">("connecting");
   const [scope, setScope] = useState<"city_wide" | "cinema_specific">("city_wide");
   const [dateMode, setDateMode] = useState<AlertDateMode>("opening_day");
@@ -110,19 +100,30 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
 
     async function initializeCloudWatchlist() {
       try {
-        const client = await getAnonymousSupabaseClient();
-        if (!client) {
-          if (!cancelled) setCloudStatus("local");
-          return;
+        const sessionResponse = await fetch("/api/guest/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        if (!sessionResponse.ok) {
+          const payload = await sessionResponse.json() as { error?: string };
+          throw new Error(payload.error ?? "Guest session setup failed.");
         }
 
-        const [availableCities, cloudAlerts] = await Promise.all([
-          loadAlertCities(client),
-          loadCloudAlerts(client),
+        const [directoryResponse, cloudResponse] = await Promise.all([
+          fetch("/api/cinemas", { cache: "no-store" }),
+          fetch("/api/alerts", { cache: "no-store" }),
         ]);
+        if (!directoryResponse.ok || !cloudResponse.ok) {
+          throw new Error("Could not load your cloud watchlist or cinema directory.");
+        }
+
+        const directory = await directoryResponse.json() as { cities?: AlertCity[] };
+        const cloudPayload = await cloudResponse.json() as { alerts?: UserAlert[] };
         if (cancelled) return;
 
-        setCloudClient(client);
+        const availableCities = directory.cities ?? [];
+        const cloudAlerts = cloudPayload.alerts ?? [];
         setCities(availableCities);
         const selectedCity = availableCities.find((item) => item.slug === "hyderabad") ?? availableCities[0];
         if (selectedCity) {
@@ -154,13 +155,19 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
   }, []);
 
   useEffect(() => {
-    if (!cloudClient || !cityId) return;
+    if (cloudStatus !== "ready" || !cityId) return;
     let cancelled = false;
-    loadAlertTheatres(cloudClient, cityId)
-      .then((items) => { if (!cancelled) setTheatres(items); })
+    const selectedCity = cities.find((item) => item.id === cityId);
+    if (!selectedCity) return;
+    fetch(`/api/cinemas?city=${encodeURIComponent(selectedCity.slug)}`, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load cinemas.");
+        return response.json() as Promise<{ theatres?: AlertTheatre[] }>;
+      })
+      .then((payload) => { if (!cancelled) setTheatres(payload.theatres ?? []); })
       .catch(() => { if (!cancelled) setTheatres([]); });
     return () => { cancelled = true; };
-  }, [cloudClient, cityId]);
+  }, [cloudStatus, cityId, cities]);
   const activeCount = alerts.filter((item) => item.status === "saved").length;
   const visibleAlerts = alerts.filter((item) => {
     const matchesStatus = filter === "all" || item.status === filter;
@@ -206,15 +213,22 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
         return;
       }
       try {
-        cloudId = await createCloudAlert(cloudClient, {
-          movieTitle: title,
-          cityId,
-          scope,
-          theatreIds: scope === "city_wide" ? [] : [theatreId],
-          dateMode,
-          ...(dateMode === "custom" ? { customDate } : {}),
-          timePreference,
+        const response = await fetch("/api/alerts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            movieTitle: title,
+            cityId,
+            scope,
+            theatreIds: scope === "city_wide" ? [] : [theatreId],
+            dateMode,
+            ...(dateMode === "custom" ? { customDate } : {}),
+            timePreference,
+          }),
         });
+        const payload = await response.json() as { id?: string; error?: string };
+        if (!response.ok || !payload.id) throw new Error(payload.error ?? "Could not save this alert to your cloud watchlist.");
+        cloudId = payload.id;
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not save this alert to your cloud watchlist.");
         return;
@@ -241,9 +255,15 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
     const current = alerts.find((item) => item.id === id);
     if (!current) return;
     const nextStatus = current.status === "saved" ? "paused" : "saved";
-    if (current.cloudSynced && cloudClient) {
+    if (current.cloudSynced) {
       try {
-        await updateCloudAlertStatus(cloudClient, id, nextStatus === "saved" ? "active" : "paused");
+        const response = await fetch("/api/alerts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, status: nextStatus === "saved" ? "active" : "paused" }),
+        });
+        const payload = await response.json() as { error?: string };
+        if (!response.ok) throw new Error(payload.error ?? "Could not update the cloud alert.");
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not update the cloud alert.");
         return;
@@ -255,9 +275,15 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
 
   async function deleteAlert(id: string) {
     const current = alerts.find((item) => item.id === id);
-    if (current?.cloudSynced && cloudClient) {
+    if (current?.cloudSynced) {
       try {
-        await deleteCloudAlert(cloudClient, id);
+        const response = await fetch("/api/alerts", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id }),
+        });
+        const payload = await response.json() as { error?: string };
+        if (!response.ok) throw new Error(payload.error ?? "Could not delete the cloud alert.");
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : "Could not delete the cloud alert.");
         return;
