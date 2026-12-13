@@ -115,17 +115,17 @@ begin
     raise exception 'Invalid guest session request.' using errcode = '22023';
   end if;
 
-  insert into public.mth_guest_session_rate_limits (ip_hash, window_started_at, request_count)
+  insert into public.mth_guest_session_rate_limits as limits (ip_hash, window_started_at, request_count)
   values (p_ip_hash, now(), 1)
   on conflict (ip_hash) do update
   set
     request_count = case
-      when public.mth_guest_session_rate_limits.window_started_at < now() - interval '1 hour' then 1
-      else public.mth_guest_session_rate_limits.request_count + 1
+      when limits.window_started_at < now() - interval '1 hour' then 1
+      else limits.request_count + 1
     end,
     window_started_at = case
-      when public.mth_guest_session_rate_limits.window_started_at < now() - interval '1 hour' then now()
-      else public.mth_guest_session_rate_limits.window_started_at
+      when limits.window_started_at < now() - interval '1 hour' then now()
+      else limits.window_started_at
     end
   returning request_count into v_attempt_count;
 
