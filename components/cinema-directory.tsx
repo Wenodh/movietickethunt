@@ -46,9 +46,9 @@ export function CinemaDirectory() {
     fetch("/api/cinemas", { signal: controller.signal })
       .then(async (response) => {
         const payload = (await response.json()) as DirectoryResponse;
+        setConfigured(payload.configured !== false);
         if (!response.ok) throw new Error(payload.error?.message ?? "Could not load cities.");
         setCities(payload.cities ?? []);
-        setConfigured(payload.configured !== false);
       })
       .catch((reason: unknown) => {
         if (reason instanceof Error && reason.name !== "AbortError") setError(reason.message);
@@ -79,6 +79,7 @@ export function CinemaDirectory() {
 
         const response = await fetch(`/api/cinemas?${params}`, { signal: controller.signal });
         const payload = (await response.json()) as DirectoryResponse;
+        setConfigured(payload.configured !== false);
         if (!response.ok) throw new Error(payload.error?.message ?? "Could not load cinemas.");
         setTheatres(payload.theatres ?? []);
         setTotal(payload.total ?? null);
