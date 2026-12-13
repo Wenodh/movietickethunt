@@ -150,11 +150,11 @@ Do not build production automation around undocumented private endpoints, revers
 - Do not store secrets, identity documents or sensitive personal data in localStorage.
 - The Alerts page can request browser notification permission and show a one-time local test notification. This does not imply background delivery or a durable push subscription.
 - Reliable web push would require a service worker, VAPID keys, durable subscription storage and an authorized server-side sender.
-- Cross-device preferences require authentication and a server-side data store. Keep that feature disabled until its security and free-tier viability are reviewed.
+- Cloud preferences use server-managed guest sessions and a server-side data store; the service-role key remains server-only.
 
 ### Cloud-alert migration history
 
-A cloud-alert subscription migration was applied experimentally and then rolled back before the feature was completed. The database migration ledger retained the original applied entry, so the repository now preserves that exact migration as `0006_cloud_alert_subscriptions.sql` and follows it with `0007_rollback_cloud_alert_experiment.sql`. On a fresh database, the pair reproduces the current intended state: alert preferences remain local-only and internal alert tables remain unavailable to public client roles. Do not enable cloud persistence by re-applying only migration 0006. A future implementation must replace this experiment with a complete, reviewed anonymous-auth flow, RLS policies, city/cinema ID-based UI, cancellation/update behavior, duplicate handling and integration tests.
+A cloud-alert subscription migration was applied experimentally and then rolled back before the feature was completed. The database migration ledger retained the original applied entry, so the repository now preserves that exact migration as `0006_cloud_alert_subscriptions.sql` and follows it with `0007_rollback_cloud_alert_experiment.sql`. On a fresh database, the pair reproduces the current intended state: alert preferences remain local-only and internal alert tables remain unavailable to public client roles. Do not enable cloud persistence by re-applying only migration 0006. A future implementation must replace this experiment with isolated MovieTickHunt guest sessions, RLS policies, city/cinema ID-based UI, cancellation/update behavior, duplicate handling and integration tests.
 
 ## 9. Performance, accessibility and SEO
 
@@ -188,11 +188,11 @@ Never use demo fixtures as a fallback for a failed live request or as input to d
 
 ## 12. Cloud watchlist persistence (Phase 3)
 
-The planned cloud watchlist uses Supabase anonymous Auth by default, with no email or personal profile required. Anonymous sessions use the `authenticated` database role and are scoped by `auth.uid()`. The browser client must persist and refresh the session; never place a service-role/secret key in the browser.
+The cloud watchlist uses MovieTickHunt-owned guest sessions, with no Supabase Auth user, email or personal profile. A random token is stored only in a Secure/HttpOnly/SameSite cookie; the database stores its SHA-256 hash. Server routes validate the session and use the service-role key from server-only environment configuration.
 
-- `mth_user_alerts` and `mth_alert_theatres` remain isolated from the public `anon` role.
+- Guest-session and guest-alert tables have RLS enabled with no client-role grants or policies; only trusted server routes use service-role access.
 - `mth_create_user_alert` validates city/cinema membership and creates the parent alert plus cinema mappings atomically.
-- A unique per-user dedupe key prevents duplicate subscriptions.
+- A unique per-guest-session dedupe key prevents duplicate subscriptions; guest-session creation is rate-limited by a keyed IP hash.
 - City-wide alerts store no cinema IDs; cinema-specific alerts require one or more selected directory IDs.
-- Anonymous users lose access to their cloud preferences if they sign out, clear browser storage or switch devices. Keep local JSON export/restore available; account linking/recovery is a later feature.
+- Guest sessions are device/browser scoped. Clearing cookies or switching devices loses access to that guest session. Keep local JSON export/restore available; account linking/recovery is a later feature.
 - This preference store does not start a booking monitor. Provider polling and notifications remain disabled until a provider is authorized and the worker/delivery phases are implemented.
