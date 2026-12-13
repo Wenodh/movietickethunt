@@ -162,12 +162,14 @@ declare
   v_dedupe_key text;
   v_alert_id uuid;
 begin
-  if not exists (
-    select 1 from public.mth_guest_sessions
-    where id = p_guest_session_id
-      and revoked_at is null
-      and expires_at > now()
-  ) then
+  perform 1
+  from public.mth_guest_sessions
+  where id = p_guest_session_id
+    and revoked_at is null
+    and expires_at > now()
+  for update;
+
+  if not found then
     raise exception 'Guest session is invalid or expired.' using errcode = '28000';
   end if;
 
