@@ -152,3 +152,15 @@ The script is deliberately outside the Next.js runtime. It uses a fixed host, on
 ## Booking Tracker live integration
 
 The provider registry in `lib/providers/index.ts` is intentionally empty. All five data routes return 503 until an approved adapter is added. Do not implement historical undocumented endpoints in application runtime. Apply Supabase migrations in order, including `0002_theatre_directory_metadata.sql` and `0003_booking_tracker.sql`. Run `npm test` for state-machine, date, normalization and event-key tests.
+
+
+## Cloud watchlist setup
+
+The cloud watchlist uses MovieTickHunt-owned guest sessions; it does not create Supabase Auth users or require an account form. Before enabling it:
+
+1. Configure SUPABASE_SERVICE_ROLE_KEY in Vercel for production, preview and development as a server-only environment variable. Never prefix it with NEXT_PUBLIC_ or expose it to browser code.
+2. Keep NEXT_PUBLIC_SUPABASE_URL and the publishable key configured for public cinema-directory reads.
+3. Apply migrations in order through 0008_cloud_watchlist_subscriptions.sql after PR merge.
+4. Test two independent browser profiles: each should see only its own alerts. Verify session creation, create, duplicate create, pause/resume, delete, expiry handling, reload and backup/restore.
+
+Do not enable Supabase anonymous sign-ins in the shared Wenodh-Academy project; the Academy Auth trigger writes to Academy's user_profiles table. Guest sessions expire after 30 days and are device/browser scoped. Clearing cookies loses access, so keep JSON backup/restore available. Guest sessions do not activate provider polling or real booking notifications.

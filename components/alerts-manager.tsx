@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
 import { Bell, BellRing, CalendarDays, Check, Download, MapPin, Pause, Play, Plus, Search, Trash2, Upload } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { demoCities } from "@/lib/demo-data";
 import type { AlertDateMode, AlertTimePreference, UserAlert } from "@/types";
+type AlertCity = { id: string; name: string; slug: string };
+type AlertTheatre = { id: string; name: string; verification_status: "verified" | "needs_review" };
 
 const STORAGE_KEY = "movietickethunt.alerts.v1";
 const CHANGE_EVENT = "movietickethunt:alerts";
@@ -77,7 +79,12 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
   const alerts = useMemo(() => parseAlerts(alertsJson), [alertsJson]);
   const [movie, setMovie] = useState(initialMovie);
   const [city, setCity] = useState("Hyderabad");
+  const [cityId, setCityId] = useState("");
+  const [cities, setCities] = useState<AlertCity[]>([]);
+  const [theatres, setTheatres] = useState<AlertTheatre[]>([]);
   const [theatre, setTheatre] = useState("");
+  const [theatreIds, setTheatreIds] = useState<string[]>([]);
+  const [cloudStatus, setCloudStatus] = useState<"connecting" | "ready" | "local" | "error">("connecting");
   const [scope, setScope] = useState<"city_wide" | "cinema_specific">("city_wide");
   const [dateMode, setDateMode] = useState<AlertDateMode>("opening_day");
   const [customDate, setCustomDate] = useState("");
@@ -87,6 +94,80 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | "saved" | "paused">("all");
   const importInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function initializeCloudWatchlist() {
+      try {
+        const sessionResponse = await fetch("/api/guest/session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        if (!sessionResponse.ok) {
+          const payload = await sessionResponse.json() as { error?: string };
+          throw new Error(payload.error ?? "Guest session setup failed.");
+        }
+
+        const [directoryResponse, cloudResponse] = await Promise.all([
+          fetch("/api/cinemas", { cache: "no-store" }),
+          fetch("/api/alerts", { cache: "no-store" }),
+        ]);
+        if (!directoryResponse.ok || !cloudResponse.ok) {
+          throw new Error("Could not load your cloud watchlist or cinema directory.");
+        }
+
+        const directory = await directoryResponse.json() as { cities?: AlertCity[] };
+        const cloudPayload = await cloudResponse.json() as { alerts?: UserAlert[] };
+        if (cancelled) return;
+
+        const availableCities = directory.cities ?? [];
+        const cloudAlerts = cloudPayload.alerts ?? [];
+        setCities(availableCities);
+        const selectedCity = availableCities.find((item) => item.slug === "hyderabad") ?? availableCities[0];
+        if (selectedCity) {
+          setCity(selectedCity.name);
+          setCityId(selectedCity.id);
+        }
+
+        const localAlerts = parseAlerts(getSnapshot());
+        const known = new Set(cloudAlerts.map(alertIdentity));
+        const merged = [
+          ...cloudAlerts,
+          ...localAlerts.filter((item) => !known.has(alertIdentity(item))),
+        ];
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        window.dispatchEvent(new Event(CHANGE_EVENT));
+        setCloudStatus("ready");
+      } catch (cause) {
+        if (!cancelled) {
+          setCloudStatus("error");
+          setError(cause instanceof Error
+            ? `Cloud watchlist is unavailable: ${cause.message}. You can still save locally.`
+            : "Cloud watchlist is unavailable. You can still save locally.");
+        }
+      }
+    }
+
+    void initializeCloudWatchlist();
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (cloudStatus !== "ready" || !cityId) return;
+    let cancelled = false;
+    const selectedCity = cities.find((item) => item.id === cityId);
+    if (!selectedCity) return;
+    fetch(`/api/cinemas?city=${encodeURIComponent(selectedCity.slug)}`, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load cinemas.");
+        return response.json() as Promise<{ theatres?: AlertTheatre[] }>;
+      })
+      .then((payload) => { if (!cancelled) setTheatres(payload.theatres ?? []); })
+      .catch(() => { if (!cancelled) setTheatres([]); });
+    return () => { cancelled = true; };
+  }, [cloudStatus, cityId, cities]);
   const activeCount = alerts.filter((item) => item.status === "saved").length;
   const visibleAlerts = alerts.filter((item) => {
     const matchesStatus = filter === "all" || item.status === filter;
@@ -106,17 +187,24 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
     }
   }
 
-  function createAlert(event: FormEvent<HTMLFormElement>) {
+  async function createAlert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const title = movie.trim().replace(/\s+/g, " ");
     if (title.length < 2) { setError("Enter a movie title with at least 2 characters."); return; }
-    if (scope === "cinema_specific" && !theatre.trim()) {
-      setError("Enter a cinema for a cinema-specific alert."); return;
+    if (scope === "cinema_specific" && (cloudStatus === "ready" ? theatreIds.length === 0 : !theatre.trim())) {
+      setError("Choose at least one cinema for a cinema-specific alert."); return;
+    }
+    if (scope === "cinema_specific" && theatreIds.length > 20) {
+      setError("Choose no more than 20 cinemas."); return;
     }
     if (dateMode === "custom" && (!customDate || customDate < localDateString())) {
       setError("Choose today or a future date."); return;
     }
-    const normalizedTheatre = scope === "city_wide" ? "All cinemas" : theatre.trim();
+    const normalizedTheatre = scope === "city_wide"
+      ? "All cinemas"
+      : cloudStatus === "ready"
+        ? theatres.filter((item) => theatreIds.includes(item.id)).map((item) => item.name).join(", ")
+        : theatre.trim();
     const duplicate = alerts.some((item) =>
       item.movieTitle.toLowerCase() === title.toLowerCase() &&
       item.city === city && item.theatre.toLowerCase() === normalizedTheatre.toLowerCase() &&
@@ -125,24 +213,91 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
     );
     if (duplicate) { setError("This watch alert already exists. You can resume it from your watchlist."); return; }
 
+    let cloudId: string | null = null;
+    if (cloudStatus === "ready") {
+      if (!cityId) {
+        setError("Choose an available city before saving this cloud alert.");
+        return;
+      }
+      try {
+        const response = await fetch("/api/alerts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            movieTitle: title,
+            cityId,
+            scope,
+            theatreIds: scope === "city_wide" ? [] : theatreIds,
+            dateMode,
+            ...(dateMode === "custom" ? { customDate } : {}),
+            timePreference,
+          }),
+        });
+        const payload = await response.json() as { id?: string; error?: string };
+        if (!response.ok || !payload.id) throw new Error(payload.error ?? "Could not save this alert to your cloud watchlist.");
+        cloudId = payload.id;
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not save this alert to your cloud watchlist.");
+        return;
+      }
+    }
+
     const alert: UserAlert = {
-      id: crypto.randomUUID(), movieTitle: title, city, theatre: normalizedTheatre, scope, dateMode,
+      id: cloudId ?? crypto.randomUUID(), movieTitle: title, city, theatre: normalizedTheatre, scope, dateMode,
+      ...(cloudId ? { cityId, theatreIds: scope === "city_wide" ? [] : theatreIds, cloudSynced: true } : {}),
       ...(dateMode === "custom" ? { customDate } : {}),
       timePreference, status: "saved", createdAt: new Date().toISOString(),
     };
     persistAlerts([alert, ...alerts]);
+    setNotice(cloudId
+      ? "Watch alert saved to your cloud watchlist."
+      : "Watch alert saved on this device only. Cloud sync is not connected.");
     setMovie("");
     setTheatre("");
+    setTheatreIds([]);
     setCustomDate("");
   }
 
-  function toggleAlert(id: string) {
-    persistAlerts(alerts.map((item) => item.id === id
-      ? { ...item, status: item.status === "saved" ? "paused" : "saved" }
-      : item));
+  async function toggleAlert(id: string) {
+    const current = alerts.find((item) => item.id === id);
+    if (!current) return;
+    const nextStatus = current.status === "saved" ? "paused" : "saved";
+    if (current.cloudSynced) {
+      try {
+        const response = await fetch("/api/alerts", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id, status: nextStatus === "saved" ? "active" : "paused" }),
+        });
+        const payload = await response.json() as { error?: string };
+        if (!response.ok) throw new Error(payload.error ?? "Could not update the cloud alert.");
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not update the cloud alert.");
+        return;
+      }
+    }
+    persistAlerts(alerts.map((item) => item.id === id ? { ...item, status: nextStatus } : item));
+    if (current.cloudSynced) setNotice("Cloud watchlist updated.");
   }
-  function deleteAlert(id: string) {
+
+  async function deleteAlert(id: string) {
+    const current = alerts.find((item) => item.id === id);
+    if (current?.cloudSynced) {
+      try {
+        const response = await fetch("/api/alerts", {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id }),
+        });
+        const payload = await response.json() as { error?: string };
+        if (!response.ok) throw new Error(payload.error ?? "Could not delete the cloud alert.");
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Could not delete the cloud alert.");
+        return;
+      }
+    }
     persistAlerts(alerts.filter((item) => item.id !== id));
+    if (current?.cloudSynced) setNotice("Cloud watch alert deleted.");
   }
 
 
@@ -183,7 +338,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
       }).map((item) => {
         const id = ids.has(item.id) ? crypto.randomUUID() : item.id;
         ids.add(id);
-        return { ...item, id };
+        return { ...item, id, cloudSynced: false, cityId: undefined, theatreIds: undefined };
       });
       persistAlerts([...additions, ...alerts]);
       setNotice(`Imported ${additions.length} new preference(s); ${backup.alerts.length - additions.length} duplicate(s) skipped.`);
@@ -236,7 +391,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
           <div>
             <p className="eyebrow mb-2">Stay ahead of the rush</p>
             <h1 className="text-3xl font-bold">My alerts</h1>
-            <p className="muted mt-2 max-w-xl text-sm">Build a personal watchlist for movies, cities and cinemas. Your list is saved in this browser.</p>
+            <p className="muted mt-2 max-w-xl text-sm">Build a personal watchlist for movies, cities and cinemas. {cloudStatus === "ready" ? "Your synced alerts are stored securely with this device's anonymous session." : "Your preferences are stored on this device."}</p>
           </div>
           <div className="rounded-xl border border-lime-300/20 bg-lime-300/[.06] px-4 py-2">
             <p className="text-xl font-bold text-lime-200">{activeCount}<span className="muted ml-1 text-xs font-normal">active preferences</span></p>
@@ -247,7 +402,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div className="stat-card"><BellRing size={18} className="mb-2 text-lime-300"/><p className="text-lg font-bold">{activeCount}</p><p className="muted text-[11px]">Saved and active</p></div>
           <div className="stat-card"><Pause size={18} className="mb-2 text-amber-300"/><p className="text-lg font-bold">{alerts.length - activeCount}</p><p className="muted text-[11px]">Paused preferences</p></div>
-          <div className="stat-card col-span-2 sm:col-span-1"><Bell size={18} className="mb-2 text-sky-300"/><p className="text-lg font-bold">On-device</p><p className="muted text-[11px]">No account or cloud sync</p></div>
+          <div className="stat-card col-span-2 sm:col-span-1"><Bell size={18} className="mb-2 text-sky-300"/><p className="text-lg font-bold">{cloudStatus === "ready" ? "Cloud sync" : cloudStatus === "connecting" ? "Connecting…" : "On-device"}</p><p className="muted text-[11px]">{cloudStatus === "ready" ? "Anonymous session" : cloudStatus === "error" ? "Cloud unavailable" : "Local preferences"}</p></div>
         </div>
 
         <div className="mt-5 grid items-start gap-5 lg:grid-cols-[.9fr_1.1fr]">
@@ -265,8 +420,16 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
             </label>
             <label className="mb-4 block">
               <span className="mb-2 block text-xs font-medium text-slate-300">City</span>
-              <select value={city} onChange={(event) => setCity(event.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0b101b] px-3 py-3 text-sm outline-none focus:border-lime-300/50">
-                {demoCities.map((item) => <option key={item}>{item}</option>)}
+              <select value={city} onChange={(event) => {
+                const value = event.target.value;
+                const selected = cities.find((item) => item.name === value);
+                setCity(value);
+                setCityId(selected?.id ?? "");
+                setTheatres([]);
+                setTheatre("");
+                setTheatreIds([]);
+              }} className="w-full rounded-xl border border-white/10 bg-[#0b101b] px-3 py-3 text-sm outline-none focus:border-lime-300/50">
+                {(cloudStatus === "ready" ? cities.map((item) => item.name) : demoCities).map((item) => <option key={item}>{item}</option>)}
               </select>
             </label>
             <fieldset className="mb-4">
@@ -276,17 +439,43 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
                   <MapPin size={15} className="mb-2"/> <span className="block font-semibold">Entire city</span><span className="muted mt-1 block text-[10px]">Any cinema in {city}</span>
                 </button>
                 <button type="button" onClick={() => setScope("cinema_specific")} className={`rounded-xl border p-3 text-left text-xs transition ${scope === "cinema_specific" ? "border-lime-300/50 bg-lime-300/10 text-lime-100" : "border-white/10 bg-black/10 text-slate-300"}`}>
-                  <TicketIcon/> <span className="block font-semibold">One cinema</span><span className="muted mt-1 block text-[10px]">Only your chosen venue</span>
+                  <TicketIcon/> <span className="block font-semibold">Specific cinemas</span><span className="muted mt-1 block text-[10px]">Choose up to 20 venues</span>
                 </button>
               </div>
             </fieldset>
             {scope === "cinema_specific" && (
               <label className="mb-4 block">
-                <span className="mb-2 block text-xs font-medium text-slate-300">Cinema name</span>
-                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3">
-                  <MapPin size={15} className="muted"/>
-                  <input required maxLength={120} value={theatre} onChange={(event) => setTheatre(event.target.value)} placeholder="Enter cinema name" className="w-full bg-transparent py-3 text-sm outline-none"/>
-                </div>
+                <span className="mb-2 block text-xs font-medium text-slate-300">Cinema(s)</span>
+                {cloudStatus === "ready" ? (
+                  <div className="max-h-64 space-y-1 overflow-y-auto rounded-xl border border-white/10 bg-[#0b101b] p-2">
+                    {theatres.map((item) => {
+                      const checked = theatreIds.includes(item.id);
+                      const limitReached = !checked && theatreIds.length >= 20;
+                      return (
+                        <label key={item.id} className={`flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-xs hover:bg-white/[.04] ${limitReached ? "opacity-50" : ""}`}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={limitReached}
+                            onChange={(event) => setTheatreIds((current) => event.target.checked
+                              ? [...current, item.id]
+                              : current.filter((id) => id !== item.id))}
+                            className="accent-lime-300"
+                          />
+                          <span className="min-w-0 flex-1">{item.name}</span>
+                          {item.verification_status === "needs_review" && <span className="text-[9px] text-amber-200">Needs review</span>}
+                        </label>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3">
+                    <MapPin size={15} className="muted"/>
+                    <input required maxLength={120} value={theatre} onChange={(event) => setTheatre(event.target.value)} placeholder="Enter cinema name" className="w-full bg-transparent py-3 text-sm outline-none"/>
+                  </div>
+                )}
+                {cloudStatus === "ready" && theatres.length === 0 && <p className="muted mt-2 text-[10px]">No cinema records are available for this city yet.</p>}
+                {cloudStatus === "ready" && theatres.length > 0 && <p className="muted mt-2 text-[10px]">{theatreIds.length} of 20 cinemas selected. Directory candidates marked “Needs review” are not yet verified.</p>}
               </label>
             )}
             <div className="mb-4 grid grid-cols-2 gap-3">
@@ -309,7 +498,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
                 <input required type="date" min={localDateString()} value={customDate} onChange={(event) => setCustomDate(event.target.value)} className="w-full rounded-xl border border-white/10 bg-[#0b101b] px-3 py-3 text-sm outline-none"/>
               </label>
             )}
-            <button type="submit" className="primary-button w-full"><Bell size={15}/> Save watchlist preference</button>
+            <button type="submit" disabled={cloudStatus === "connecting"} className="primary-button w-full disabled:cursor-wait disabled:opacity-60"><Bell size={15}/> Save watchlist preference</button>
             {error && <p role="alert" className="mt-3 rounded-lg border border-rose-300/20 bg-rose-300/[.06] p-3 text-xs text-rose-200">{error}</p>}
             {notice && <p role="status" className="mt-3 flex items-start gap-2 text-xs text-lime-200"><Check size={14} className="mt-0.5 shrink-0"/>{notice}</p>}
             <p className="muted mt-3 text-center text-[10px] leading-5">This saves a preference only. It does not start ticket monitoring or guarantee an alert.</p>
@@ -317,7 +506,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
 
           <section className="panel p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div><h2 className="font-semibold">Your watchlist</h2><p className="muted mt-1 text-[11px]">Manage preferences saved on this device</p></div>
+              <div><h2 className="font-semibold">Your watchlist</h2><p className="muted mt-1 text-[11px]">{cloudStatus === "ready" ? "Cloud-synced preferences plus any local-only items" : "Manage preferences saved on this device"}</p></div>
               <div className="flex flex-wrap gap-2">
                 <input ref={importInputRef} type="file" accept="application/json,.json" onChange={importWatchlist} className="hidden" aria-label="Import watchlist backup"/>
                 <button type="button" onClick={exportWatchlist} className="secondary-button !px-3 !py-2 text-[11px]" disabled={alerts.length === 0}><Download size={13}/> Export</button>

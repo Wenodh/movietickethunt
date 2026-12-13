@@ -10,7 +10,7 @@ MovieTickHunt is currently a small public catalogue application. It does not yet
 | --- | --- | --- |
 | TMDB token | Server-side environment variable | Never expose in client bundles or logs |
 | API routes | Public read-only catalogue/search endpoints | Validate input and plan abuse controls |
-| Browser preferences | localStorage | Device/browser scoped; not suitable for secrets |
+| Browser preferences | Server-managed MovieTickHunt guest session for cloud alerts, plus localStorage fallback and JSON backup | Device/browser scoped until account linking; cookie is HttpOnly and session token is hashed in the database |
 | Notifications | Browser permission and local test | Not a trusted server notification channel |
 | Booking Tracker fixtures | Fictional client-side demo data | Must never be treated as inventory or booking evidence |
 | Shared cache | Public catalogue metadata | Do not place private/user-specific data in it |
@@ -87,7 +87,7 @@ Do not add a paid rate-limiting product. If a legitimate free/self-hosted contro
 ## Known gaps (do not assume these are already implemented)
 
 - No application-level IP rate limiter is currently present in the catalogue routes.
-- No authentication or authorization layer exists for user data.
+- Cloud alert API uses a server-managed guest session and server-only service-role access; production cloud writes remain gated on migration 0008 and server-side SUPABASE_SERVICE_ROLE_KEY configuration.
 - No dedicated CSP policy or security-header suite has been verified.
 - No server-side push subscription store or notification sender exists.
 - Demo UI is not a substitute for end-to-end browser tests; add coverage when a free test approach is selected.
@@ -97,3 +97,14 @@ Reassess this list whenever the app adds accounts, persistence, provider polling
 ## Booking Tracker safeguards
 
 The provider registry is empty by default. Booking routes validate required query fields, return generic errors and use Cache-Control: no-store. Provider inventory and mapping tables have RLS enabled without client policies. Provider codes are untrusted external identifiers. QUICKBOOK feed presence is not cinema-level proof; require fresh showtime verification. Failed or stale checks must never become NOT_DETECTED. Deterministic unique event keys prevent duplicate booking events. No scheduled polling, push sender, SMS, Telegram or email delivery is enabled. The manual legacy probe remains a local one-shot diagnostic only.
+
+
+## Guest cloud watchlist safeguards
+
+MovieTickethunt guest sessions are independent of Supabase Auth. The browser receives only a random Secure/HttpOnly/SameSite cookie; the database stores a SHA-256 token hash. Guest-session and guest-alert tables have RLS enabled with no client policies or anon/authenticated table grants. Server routes validate the cookie and use SUPABASE_SERVICE_ROLE_KEY, which must never be exposed to client code or prefixed with NEXT_PUBLIC_.
+
+- Do not enable Supabase anonymous sign-ins for MovieTickethunt in the shared Wenodh-Academy project. Its Auth user trigger writes to the Academy user_profiles table.
+- Guest sessions expire after 30 days and are browser/device scoped. Clearing cookies loses access; retain local JSON export/restore.
+- Session creation is limited to 10 new sessions per IP hash per hour. The hash is keyed with the server-only service-role secret; raw IP addresses are not stored.
+- Every read/update/delete must filter by the validated guest session ID. Never trust a session ID supplied by the browser.
+- Cloud preference writes are not booking checks. Do not send alerts until the provider observation is fresh and verified.
