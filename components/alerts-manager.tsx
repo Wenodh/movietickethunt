@@ -323,6 +323,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
                 <button type="button" onClick={exportWatchlist} className="secondary-button !px-3 !py-2 text-[11px]" disabled={alerts.length === 0}><Download size={13}/> Export</button>
                 <button type="button" onClick={() => importInputRef.current?.click()} className="secondary-button !px-3 !py-2 text-[11px]"><Upload size={13}/> Import</button>
                 <button type="button" onClick={testNotification} className="secondary-button !px-3 !py-2 text-[11px]"><BellRing size={13}/> Test notification</button>
+              </div>
             </div>
             <div className="mb-4 flex flex-col gap-2 sm:flex-row">
               <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-white/10 bg-black/20 px-3">
