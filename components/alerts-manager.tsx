@@ -207,7 +207,7 @@ export function AlertsManager({ initialMovie }: { initialMovie: string }) {
     if (duplicate) { setError("This watch alert already exists. You can resume it from your watchlist."); return; }
 
     let cloudId: string | null = null;
-    if (cloudStatus === "ready" && cloudClient) {
+    if (cloudStatus === "ready") {
       if (!cityId) {
         setError("Choose an available city before saving this cloud alert.");
         return;
