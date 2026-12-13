@@ -41,9 +41,12 @@ export function CinemaDirectory() {
   const [error, setError] = useState("");
   const [configured, setConfigured] = useState(true);
   const requestVersion = useRef(0);
+  const loadMoreController = useRef<AbortController | null>(null);
 
   function resetDirectoryResults(shouldLoad = Boolean(citySlug)) {
     requestVersion.current += 1;
+    loadMoreController.current?.abort();
+    loadMoreController.current = null;
     setTheatres([]);
     setTotal(null);
     setHasMore(false);
@@ -106,8 +109,10 @@ export function CinemaDirectory() {
   }, [citySlug, query, verification]);
 
   async function loadMore() {
-    if (!citySlug || loadingMore || !hasMore) return;
+    if (!citySlug || loadingMore || loadMoreController.current || !hasMore) return;
     const version = requestVersion.current;
+    const controller = new AbortController();
+    loadMoreController.current = controller;
     const nextPage = page + 1;
     setLoadingMore(true);
     setError("");
@@ -118,7 +123,7 @@ export function CinemaDirectory() {
         verification,
       });
       if (query.trim().length >= 2) params.set("q", query.trim());
-      const response = await fetch(`/api/cinemas?${params}`);
+      const response = await fetch(`/api/cinemas?${params}`, { signal: controller.signal });
       const payload = (await response.json()) as DirectoryResponse;
       if (version !== requestVersion.current) return;
       if (!response.ok) throw new Error(payload.error?.message ?? "Could not load more cinemas.");
@@ -130,10 +135,11 @@ export function CinemaDirectory() {
       setHasMore(Boolean(payload.hasMore));
       setTotal(payload.total ?? null);
     } catch (reason) {
-      if (version === requestVersion.current) {
+      if (version === requestVersion.current && !(reason instanceof Error && reason.name === "AbortError")) {
         setError(reason instanceof Error ? reason.message : "Could not load more cinemas.");
       }
     } finally {
+      if (loadMoreController.current === controller) loadMoreController.current = null;
       if (version === requestVersion.current) setLoadingMore(false);
     }
   }
