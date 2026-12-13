@@ -21,6 +21,9 @@
 -- https://mapcarta.com/N677300639
 -- https://mapcarta.com/N10789488362
 -- https://mapcarta.com/W357093875
+-- https://mapcarta.com/N890312487
+-- https://mapcarta.com/W357101987
+-- https://mapcarta.com/W357102420
 
 with city as (
   select id from public.mth_cities where slug = 'hyderabad'
@@ -40,7 +43,10 @@ candidates(name, chain_name, address, source_id, latitude, longitude) as (
     ('Regal Theatre', null, 'Khairatabad, Hyderabad, Telangana', 'way/116015021', 17.40730, 78.46262),
     ('Deepak Theatre', null, 'Himayatnagar, Hyderabad, Telangana', 'node/677300639', 17.39808, 78.49258),
     ('PVR Next Premia', 'PVR', 'Irrum Manzil Road, Ameerpet, Hyderabad, Telangana', 'node/10789488362', 17.42080, 78.45542),
-    ('Suresh Theatre', null, 'Musheerabad, Hyderabad, Telangana', 'way/357093875', 17.42693, 78.51612)
+    ('Suresh Theatre', null, 'Musheerabad, Hyderabad, Telangana', 'way/357093875', 17.42693, 78.51612),
+    ('INOX Cinema', null, 'Shaikpet, Hyderabad, Telangana', 'node/890312487', 17.4188, 78.4484),
+    ('Sudarshan 35mm', null, 'Jawahar Nagar, Hyderabad, Telangana 500020', 'way/357101987', 17.40652, 78.49502),
+    ('Devi 70mm', null, 'Himayatnagar, Hyderabad, Telangana', 'way/357102420', 17.40621, 78.49499)
 )
 insert into public.mth_theatres (
   city_id, name, chain_name, address, source_name, source_id, source_url,
