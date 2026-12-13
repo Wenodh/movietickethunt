@@ -42,6 +42,17 @@ export function CinemaDirectory() {
   const [configured, setConfigured] = useState(true);
   const requestVersion = useRef(0);
 
+  function resetDirectoryResults() {
+    requestVersion.current += 1;
+    setTheatres([]);
+    setTotal(null);
+    setHasMore(false);
+    setPage(1);
+    setLoading(false);
+    setLoadingMore(false);
+    setError("");
+  }
+
   useEffect(() => {
     const controller = new AbortController();
     fetch("/api/cinemas", { signal: controller.signal })
@@ -59,17 +70,7 @@ export function CinemaDirectory() {
 
   useEffect(() => {
     const version = ++requestVersion.current;
-    setTheatres([]);
-    setTotal(null);
-    setHasMore(false);
-    setPage(1);
-    setLoadingMore(false);
-    setError("");
-
-    if (!citySlug) {
-      setLoading(false);
-      return;
-    }
+    if (!citySlug) return;
 
     const controller = new AbortController();
     setLoading(true);
@@ -160,7 +161,10 @@ export function CinemaDirectory() {
           <span className="muted mb-2 block text-xs font-semibold">City</span>
           <select
             value={citySlug}
-            onChange={(event) => setCitySlug(event.target.value)}
+            onChange={(event) => {
+              resetDirectoryResults();
+              setCitySlug(event.target.value);
+            }}
             className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-3 text-sm outline-none focus:border-lime-300"
           >
             <option value="">Choose a city</option>
@@ -176,7 +180,10 @@ export function CinemaDirectory() {
             <Search size={16} className="muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                resetDirectoryResults();
+                setQuery(event.target.value);
+              }}
               placeholder="Cinema name, chain or address"
               maxLength={60}
               className="w-full rounded-xl border border-white/10 bg-slate-950 py-3 pl-9 pr-3 text-sm outline-none focus:border-lime-300"
@@ -188,7 +195,10 @@ export function CinemaDirectory() {
           <span className="muted mb-2 block text-xs font-semibold">Record status</span>
           <select
             value={verification}
-            onChange={(event) => setVerification(event.target.value as "all" | "verified")}
+            onChange={(event) => {
+              resetDirectoryResults();
+              setVerification(event.target.value as "all" | "verified");
+            }}
             className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-3 text-sm outline-none focus:border-lime-300"
           >
             <option value="all">All reviewable records</option>
